@@ -1,9 +1,12 @@
 from pydantic import BaseModel
 
 class Quittance(BaseModel):
-    receipt_number: str | None = None
-    amount: float | None = None
-    currency: str | None = None
-    payment_date: str | None = None
-    container_number: str | None = None
-    port: str | None = None
+    numero_escale: str | None = None
+    nom_navire: str | None = None
+    numero_connaissement: str | None = None
+    numero_conteneur: str | None = None
+    frais_acconage: float | None = None
+    frais_magasinage: float | None = None
+    tva: float | None = None
+    montant_total: float | None = None
+    date_quittance: str | None = None

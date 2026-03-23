@@ -1,9 +1,12 @@
 from pydantic import BaseModel
 
 class PackingList(BaseModel):
-    shipper: str | None = None
-    consignee: str | None = None
-    container_number: str | None = None
-    total_packages: int | None = None
-    total_weight: float | None = None
-    description: str | None = None
+    chargeur: str | None = None
+    destinataire: str | None = None
+    numero_conteneur: str | None = None
+    numero_facture: str | None = None
+    poids_net: float | None = None
+    poids_brut: float | None = None
+    dimensions: str | None = None
+    nombre_colis: int | None = None
+    contenu_detaille: str | None = None

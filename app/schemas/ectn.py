@@ -1,12 +1,15 @@
 from pydantic import BaseModel
 
 class ECTN(BaseModel):
-    ectn_number: str | None = None
-    shipper: str | None = None
-    consignee: str | None = None
-    vessel_name: str | None = None
-    container_number: str | None = None
-    port_of_loading: str | None = None
-    port_of_discharge: str | None = None
-    weight: float | None = None
-    hs_code: str | None = None
+    numero_besc: str | None = None
+    date_embarquement: str | None = None
+    nom_navire: str | None = None
+    chargeur: str | None = None
+    destinataire: str | None = None
+    numero_conteneur: str | None = None
+    port_chargement: str | None = None
+    port_dechargement: str | None = None
+    valeur_fret: float | None = None
+    incoterm: str | None = None
+    poids_brut: float | None = None
+    code_tarifaire: str | None = None

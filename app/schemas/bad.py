@@ -1,10 +1,11 @@
 from pydantic import BaseModel
 
 class BonADelivrer(BaseModel):
-    bad_number: str | None = None
-    consignee: str | None = None
-    container_number: str | None = None
-    vessel_name: str | None = None
-    port_of_discharge: str | None = None
-    weight: float | None = None
-    release_date: str | None = None
+    raison_sociale_destinataire: str | None = None
+    numero_connaissement: str | None = None
+    numero_manifeste: str | None = None
+    article_manifeste: str | None = None
+    nom_navire: str | None = None
+    poids_brut: float | None = None
+    date_validite: str | None = None
+    cachet_consignataire: str | None = None

@@ -1,11 +1,15 @@
 from pydantic import BaseModel
 
 class Manifeste(BaseModel):
-    vessel_name: str | None = None
-    voyage_number: str | None = None
-    port_of_loading: str | None = None
-    port_of_discharge: str | None = None
-    container_number: str | None = None
-    weight: float | None = None
-    shipper: str | None = None
-    consignee: str | None = None
+    numero_manifeste: str | None = None
+    nom_navire: str | None = None
+    numero_voyage: str | None = None
+    port_chargement: str | None = None
+    port_dechargement: str | None = None
+    numero_connaissement: str | None = None
+    marques_numeros_colis: str | None = None
+    nombre_colis: int | None = None
+    nature_colis: str | None = None
+    poids_brut: float | None = None
+    designation_commerciale: str | None = None
+    nif_destinataire: str | None = None

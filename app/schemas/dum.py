@@ -1,12 +1,15 @@
 from pydantic import BaseModel
 
 class DUM(BaseModel):
-    declaration_number: str | None = None
-    importer: str | None = None
-    exporter: str | None = None
-    hs_code: str | None = None
-    description: str | None = None
-    weight: float | None = None
-    declared_value: float | None = None
-    currency: str | None = None
-    container_number: str | None = None
+    bureau_douane: str | None = None
+    code_bureau: str | None = None
+    regime_douanier: str | None = None
+    nif_importateur: str | None = None
+    code_tarifaire: str | None = None
+    valeur_caf: float | None = None
+    origine: str | None = None
+    provenance: str | None = None
+    numero_domiciliation: str | None = None
+    numero_connaissement: str | None = None
+    poids_brut: float | None = None
+    numero_conteneur: str | None = None
