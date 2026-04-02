@@ -11,8 +11,10 @@ router = APIRouter()
 
 @router.post("/extract", response_model=ExtractionResponse)
 async def extract_document(file: UploadFile = File(...)):
-    # save uploaded file temporarily
-    temp_path = f"temp_{file.filename}"
+    # preserve original extension
+    ext = os.path.splitext(file.filename)[1].lower()
+    temp_path = f"temp_{file.filename}{ext}" if not file.filename.endswith(ext) else f"temp_{file.filename}"
+
     with open(temp_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
@@ -21,7 +23,6 @@ async def extract_document(file: UploadFile = File(...)):
         doc_type = detect_document_type(raw_text)
         extracted = extract_fields(raw_text, doc_type)
     finally:
-        # always clean up temp file
         os.remove(temp_path)
 
     return ExtractionResponse(
