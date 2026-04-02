@@ -14,21 +14,28 @@ DOCUMENT_TYPES = [
 def detect_document_type(text: str) -> str:
     prompt = f"""You are a document classifier for Algerian port logistics.
 
-Classify the document below into exactly one of these types:
+Classify the document into exactly one type from this list:
 {', '.join(DOCUMENT_TYPES)}
 
+Use these keywords to identify each type:
+- manifeste: "MANIFESTE DE CARGAISON", "N Manifeste", "N Escale"
+- connaissement: "CONNAISSEMENT", "BILL OF LADING", "Chargeur", "Fret Payable"
+- bad: "BON A DELIVRER", "BAD", "Date de Validite", "Cachet Consignataire"
+- dum: "DECLARATION UNIQUE", "DUM", "Regime Douanier", "Code Tarifaire", "NIF Importateur"
+- packing_list: "LISTE DE COLISAGE", "PACKING LIST", "Poids Net", "Contenu"
+- quittance: "QUITTANCE", "Frais Acconage", "Frais Magasinage", "EPAL"
+- ectn: "BESC", "ECTN", "BORDEREAU ELECTRONIQUE", "Valeur Fret", "Incoterm"
+
 Rules:
-- Respond with only one word from the list above
-- No explanation, no punctuation, no extra text
-- If unsure, pick the closest match
+- Respond with only one word from the list
+- No explanation, no punctuation
 
 Document:
-{text[:1000]}
+{text[:1500]}
 """
     result = query_llm(prompt, model=settings.DETECTION_MODEL)
     detected = result.strip().lower().split()[0]
 
-    # fallback if model returns something not in the list
     if detected not in DOCUMENT_TYPES:
         return "manifeste"
 
