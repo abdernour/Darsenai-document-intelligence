@@ -12,13 +12,24 @@ DOCUMENT_TYPES = [
 ]
 
 def detect_document_type(text: str) -> str:
-    prompt = f"""You are analyzing an Algerian port document.
-Based on the following text, identify the document type.
-Choose only from: {', '.join(DOCUMENT_TYPES)}.
-Respond with only the document type, nothing else.
+    prompt = f"""You are a document classifier for Algerian port logistics.
 
-Text:
+Classify the document below into exactly one of these types:
+{', '.join(DOCUMENT_TYPES)}
+
+Rules:
+- Respond with only one word from the list above
+- No explanation, no punctuation, no extra text
+- If unsure, pick the closest match
+
+Document:
 {text[:1000]}
 """
     result = query_llm(prompt, model=settings.DETECTION_MODEL)
-    return result.strip().lower()
+    detected = result.strip().lower().split()[0]
+
+    # fallback if model returns something not in the list
+    if detected not in DOCUMENT_TYPES:
+        return "manifeste"
+
+    return detected
