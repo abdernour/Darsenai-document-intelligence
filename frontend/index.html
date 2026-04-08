@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DarsenAI</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    DarsenAI
+  </div>
+  <div class="header-right">
+    <span class="header-meta">INTELLIGENCE DOCUMENTAIRE — PORT D'ALGER</span>
+    <button class="btn-reset" onclick="resetAll()">Réinitialiser</button>
+  </div>
+</header>
+
+<div class="step-bar">
+  <div class="step active" id="step1">
+    <div class="step-num">1</div>
+    Soumission
+  </div>
+  <span class="step-arrow">›</span>
+  <div class="step" id="step2">
+    <div class="step-num">2</div>
+    Extraction
+  </div>
+  <span class="step-arrow">›</span>
+  <div class="step" id="step3">
+    <div class="step-num">3</div>
+    Validation
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- LEFT -->
+  <div class="left-panel">
+    <div class="panel-header">
+      <span class="panel-title">Documents</span>
+      <span class="doc-count" id="docCount">0 / 7</span>
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <svg class="drop-icon" viewBox="0 0 48 48" fill="none">
+        <rect x="4" y="6" width="30" height="38" rx="2" stroke="#4A6080" stroke-width="1.5"/>
+        <path d="M34 6l10 10" stroke="#4A6080" stroke-width="1.5"/>
+        <rect x="34" y="6" width="10" height="10" stroke="#4A6080" stroke-width="1.5"/>
+        <path d="M16 28l6-6 6 6" stroke="#1B6FD8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M22 22v10" stroke="#1B6FD8" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <div class="drop-text">
+        <strong>Glisser-déposer</strong> ou cliquer
+      </div>
+      <div class="drop-formats">PDF · PNG · JPG · TIFF</div>
+      <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg,.tiff,.tif,.bmp,.webp" multiple>
+    </div>
+
+    <div class="doc-list" id="docList"></div>
+
+    <div class="validate-section">
+      <button class="btn-validate" id="btnValidate" disabled>
+        <span class="btn-inner">⬡ &nbsp;Valider la cohérence</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+    <div class="right-header">
+      <span class="right-title" id="rightTitle">Résultat d'extraction</span>
+      <div class="right-actions" id="rightActions"></div>
+    </div>
+    <div class="right-content" id="rightContent"></div>
+  </div>
+
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DarsenAI</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080C14;
+    --surface:  #0D1520;
+    --card:     #111C2E;
+    --border:   #1E2D45;
+    --accent:   #1B6FD8;
+    --accent2:  #0EA5E9;
+    --green:    #10B981;
+    --red:      #EF4444;
+    --amber:    #F59E0B;
+    --text:     #E2E8F0;
+    --muted:    #4A6080;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'IBM Plex Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(27,111,216,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(27,111,216,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2.5rem;
+    height: 56px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8,12,20,0.9);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    color: var(--text);
+  }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .header-meta {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── LAYOUT ── */
+  .app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    grid-template-rows: 1fr;
+    height: calc(100vh - 56px);
+  }
+
+  /* ── LEFT PANEL ── */
+  .left-panel {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .doc-count {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    background: rgba(27,111,216,0.1);
+    border: 1px solid rgba(27,111,216,0.2);
+    padding: 2px 8px;
+    border-radius: 2px;
+  }
+
+  /* ── DROP ZONE ── */
+  .drop-zone {
+    margin: 1.25rem;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: rgba(13,21,32,0.5);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .drop-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(27,111,216,0.05), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(27,111,216,0.05);
+  }
+
+  .drop-zone:hover::before, .drop-zone.dragover::before {
+    opacity: 1;
+  }
+
+  .drop-icon {
+    width: 40px; height: 40px;
+    margin: 0 auto 1rem;
+    opacity: 0.4;
+  }
+
+  .drop-text {
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .drop-text strong {
+    color: var(--accent2);
+    font-weight: 500;
+  }
+
+  .drop-formats {
+    margin-top: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  #fileInput { display: none; }
+
+  /* ── DOC LIST ── */
+  .doc-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 1.25rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .doc-list::-webkit-scrollbar { width: 4px; }
+  .doc-list::-webkit-scrollbar-track { background: transparent; }
+  .doc-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .doc-item {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    background: var(--card);
+    position: relative;
+  }
+
+  .doc-item:hover, .doc-item.active {
+    border-color: rgba(27,111,216,0.4);
+    background: rgba(27,111,216,0.05);
+  }
+
+  .doc-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+  }
+
+  .doc-type-badge {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 2px;
+    background: rgba(27,111,216,0.15);
+    color: var(--accent2);
+    border: 1px solid rgba(27,111,216,0.2);
+  }
+
+  .doc-status {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+  .doc-status.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .doc-status.loading { background: var(--amber); animation: pulse 1s infinite; }
+  .doc-status.error { background: var(--red); }
+
+  .doc-filename {
+    font-size: 0.78rem;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .doc-vessel {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-top: 0.2rem;
+  }
+
+  /* ── VALIDATE BTN ── */
+  .validate-section {
+    padding: 1.25rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn-validate {
+    width: 100%;
+    padding: 0.75rem;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent2);
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-validate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .btn-validate:hover::before { opacity: 0.1; }
+  .btn-validate:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .right-header {
+    padding: 1.25rem 2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(8,12,20,0.5);
+  }
+
+  .right-title {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .right-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 2rem;
+  }
+
+  .right-content::-webkit-scrollbar { width: 4px; }
+  .right-content::-webkit-scrollbar-track { background: transparent; }
+  .right-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    opacity: 0.4;
+  }
+
+  .empty-state svg { width: 64px; height: 64px; }
+
+  .empty-state p {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  /* ── EXTRACTION RESULT ── */
+  .result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+
+  .result-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .result-section-header {
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(0,0,0,0.2);
+  }
+
+  .result-section-title {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .result-section-body {
+    padding: 1.25rem;
+  }
+
+  .field-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid rgba(30,45,69,0.5);
+  }
+
+  .field-row:last-child { border-bottom: none; }
+
+  .field-key {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    min-width: 160px;
+    padding-top: 1px;
+    flex-shrink: 0;
+  }
+
+  .field-val {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--text);
+    word-break: break-all;
+  }
+
+  .field-val.null {
+    color: var(--border);
+    font-style: italic;
+  }
+
+  /* ── VALIDATION RESULT ── */
+  .validation-card {
+    margin-top: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .validation-card.valid {
+    border-color: rgba(16,185,129,0.3);
+    background: rgba(16,185,129,0.04);
+  }
+
+  .validation-card.invalid {
+    border-color: rgba(239,68,68,0.3);
+    background: rgba(239,68,68,0.04);
+  }
+
+  .validation-header {
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .validation-icon {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+  }
+
+  .valid .validation-icon { background: rgba(16,185,129,0.15); color: var(--green); }
+  .invalid .validation-icon { background: rgba(239,68,68,0.15); color: var(--red); }
+
+  .validation-title {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .valid .validation-title { color: var(--green); }
+  .invalid .validation-title { color: var(--red); }
+
+  .validation-body { padding: 1rem 1.5rem; }
+
+  .error-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid rgba(239,68,68,0.1);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: #FCA5A5;
+  }
+
+  .error-item:last-child { border-bottom: none; }
+
+  /* ── LOADING ── */
+  .loading-overlay {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    padding: 4rem;
+  }
+
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── COPY BTN ── */
+  .btn-copy {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    padding: 3px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.06em;
+  }
+
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent2); }
+
+  /* ── FADE IN ── */
+  .fade-in {
+    animation: fadeIn 0.3s ease forwards;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    DarsenAI
+  </div>
+  <div class="header-meta">INTELLIGENCE DOCUMENTAIRE — PORT D'ALGER</div>
+</header>
+
+<div class="app">
+
+  <!-- LEFT -->
+  <div class="left-panel">
+    <div class="panel-header">
+      <span class="panel-title">Documents</span>
+      <span class="doc-count" id="docCount">0 / 7</span>
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <svg class="drop-icon" viewBox="0 0 48 48" fill="none">
+        <rect x="4" y="8" width="32" height="40" rx="2" stroke="#4A6080" stroke-width="1.5"/>
+        <path d="M36 8l8 8" stroke="#4A6080" stroke-width="1.5"/>
+        <rect x="36" y="8" width="8" height="8" rx="0" stroke="#4A6080" stroke-width="1.5"/>
+        <path d="M14 28l6-6 6 6" stroke="#1B6FD8" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M20 22v10" stroke="#1B6FD8" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <div class="drop-text">
+        <strong>Glisser-déposer</strong> ou cliquer<br>pour sélectionner un document
+      </div>
+      <div class="drop-formats">PDF · PNG · JPG · TIFF</div>
+      <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg,.tiff,.tif" multiple>
+    </div>
+
+    <div class="doc-list" id="docList"></div>
+
+    <div class="validate-section">
+      <button class="btn-validate" id="btnValidate" disabled>
+        ⬡ &nbsp;Valider la cohérence
+      </button>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+    <div class="right-header">
+      <span class="right-title" id="rightTitle">Résultat d'extraction</span>
+      <button class="btn-copy" id="btnCopy" style="display:none" onclick="copyResult()">Copier JSON</button>
+    </div>
+    <div class="right-content" id="rightContent">
+      <div class="empty-state">
+        <svg viewBox="0 0 64 64" fill="none">
+          <rect x="8" y="4" width="36" height="48" rx="2" stroke="#1E2D45" stroke-width="1.5"/>
+          <path d="M44 4l12 12" stroke="#1E2D45" stroke-width="1.5"/>
+          <rect x="44" y="4" width="12" height="12" stroke="#1E2D45" stroke-width="1.5"/>
+          <path d="M16 20h20M16 28h20M16 36h12" stroke="#1E2D45" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <p>Soumettez un document portuaire<br>pour démarrer l'extraction</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = '';
+let documents = [];
+let activeIndex = null;
+
+const dropZone   = document.getElementById('dropZone');
+const fileInput  = document.getElementById('fileInput');
+const docList    = document.getElementById('docList');
+const docCount   = document.getElementById('docCount');
+const rightContent = document.getElementById('rightContent');
+const rightTitle = document.getElementById('rightTitle');
+const btnValidate = document.getElementById('btnValidate');
+const btnCopy    = document.getElementById('btnCopy');
+
+// Drop zone
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  handleFiles([...e.dataTransfer.files]);
+});
+fileInput.addEventListener('change', () => handleFiles([...fileInput.files]));
+
+function handleFiles(files) {
+  files.forEach(f => uploadFile(f));
+}
+
+async function uploadFile(file) {
+  const id = Date.now() + Math.random();
+  const doc = { id, file, filename: file.name, status: 'loading', type: null, data: null, rawText: null };
+  documents.push(doc);
+  renderDocList();
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch(`${API}/extract`, { method: 'POST', body: formData });
+    if (!res.ok) throw new Error('Extraction failed');
+    const result = await res.json();
+    doc.status = 'ok';
+    doc.type = result.document_type;
+    doc.data = result.extracted_data;
+    doc.rawText = result.raw_text;
+  } catch (e) {
+    doc.status = 'error';
+  }
+
+  renderDocList();
+  updateValidateBtn();
+
+  // auto-select
+  const idx = documents.indexOf(doc);
+  selectDoc(idx);
+}
+
+function renderDocList() {
+  docList.innerHTML = '';
+  docCount.textContent = `${documents.length} / 7`;
+
+  documents.forEach((doc, i) => {
+    const el = document.createElement('div');
+    el.className = `doc-item${activeIndex === i ? ' active' : ''}`;
+    el.onclick = () => selectDoc(i);
+
+    const vessel = doc.data?.nom_navire || doc.data?.chargeur || '—';
+
+    el.innerHTML = `
+      <div class="doc-item-top">
+        <span class="doc-type-badge">${doc.type || (doc.status === 'loading' ? '...' : 'erreur')}</span>
+        <span class="doc-status ${doc.status}"></span>
+      </div>
+      <div class="doc-filename">${doc.filename}</div>
+      ${doc.type ? `<div class="doc-vessel">${vessel}</div>` : ''}
+    `;
+    docList.appendChild(el);
+  });
+}
+
+function selectDoc(i) {
+  activeIndex = i;
+  renderDocList();
+
+  const doc = documents[i];
+  rightTitle.textContent = doc.filename;
+
+  if (doc.status === 'loading') {
+    rightContent.innerHTML = `
+      <div class="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Extraction en cours...</div>
+      </div>`;
+    btnCopy.style.display = 'none';
+    return;
+  }
+
+  if (doc.status === 'error') {
+    rightContent.innerHTML = `
+      <div class="loading-overlay">
+        <div class="loading-text" style="color:#EF4444">Échec de l'extraction</div>
+      </div>`;
+    btnCopy.style.display = 'none';
+    return;
+  }
+
+  btnCopy.style.display = 'block';
+
+  const fields = Object.entries(doc.data);
+  const fieldsHtml = fields.map(([k, v]) => `
+    <div class="field-row">
+      <span class="field-key">${k}</span>
+      <span class="field-val ${v === null ? 'null' : ''}">${v !== null ? v : 'null'}</span>
+    </div>`).join('');
+
+  rightContent.innerHTML = `
+    <div class="result-grid fade-in">
+      <div class="result-section" style="grid-column: 1 / -1">
+        <div class="result-section-header">
+          <span class="result-section-title">Type détecté</span>
+          <span class="doc-type-badge">${doc.type}</span>
+        </div>
+        <div class="result-section-body">
+          ${fieldsHtml}
+        </div>
+      </div>
+    </div>`;
+}
+
+function updateValidateBtn() {
+  const ready = documents.filter(d => d.status === 'ok');
+  btnValidate.disabled = ready.length < 2;
+}
+
+btnValidate.addEventListener('click', async () => {
+  const ready = documents.filter(d => d.status === 'ok' && d.data);
+  if (ready.length < 2) return;
+
+  btnValidate.disabled = true;
+  btnValidate.textContent = 'Validation...';
+
+  try {
+    const res = await fetch(`${API}/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ documents: ready.map(d => d.data) })
+    });
+    const result = await res.json();
+    showValidation(result);
+  } catch(e) {
+    alert('Erreur lors de la validation');
+  }
+
+  btnValidate.disabled = false;
+  btnValidate.textContent = '⬡  Valider la cohérence';
+});
+
+function showValidation(result) {
+  activeIndex = null;
+  renderDocList();
+  rightTitle.textContent = 'Rapport de validation';
+  btnCopy.style.display = 'none';
+
+  const isValid = result.valid;
+  const errorsHtml = result.errors.length
+    ? result.errors.map(e => `<div class="error-item"><span>▸</span>${e}</div>`).join('')
+    : '';
+
+  rightContent.innerHTML = `
+    <div class="validation-card ${isValid ? 'valid' : 'invalid'} fade-in">
+      <div class="validation-header">
+        <div class="validation-icon">${isValid ? '✓' : '✗'}</div>
+        <div>
+          <div class="validation-title">${isValid ? 'Documents cohérents' : 'Incohérences détectées'}</div>
+          <div style="font-family:var(--mono);font-size:0.68rem;color:var(--muted);margin-top:3px">
+            ${documents.filter(d=>d.status==='ok').length} documents analysés — ${result.errors.length} erreur(s)
+          </div>
+        </div>
+      </div>
+      ${!isValid ? `<div class="validation-body">${errorsHtml}</div>` : ''}
+    </div>
+    <div style="margin-top:1.5rem;font-family:var(--mono);font-size:0.7rem;color:var(--muted)">
+      Documents analysés : ${documents.filter(d=>d.status==='ok').map(d=>d.type).join(' · ')}
+    </div>`;
+}
+
+function copyResult() {
+  if (activeIndex === null) return;
+  const doc = documents[activeIndex];
+  navigator.clipboard.writeText(JSON.stringify(doc.data, null, 2));
+  btnCopy.textContent = 'Copié ✓';
+  setTimeout(() => btnCopy.textContent = 'Copier JSON', 1500);
+}
+</script>
+</body>
+</html>
