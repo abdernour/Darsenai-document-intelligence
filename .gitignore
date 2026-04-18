@@ -22,3 +22,5 @@ uploads/
 # os
 .DS_Store
 Thumbs.db
+make_test_doc.py
+pdfinfo
