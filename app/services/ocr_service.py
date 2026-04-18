@@ -91,28 +91,28 @@ def detect_table_region(image: Image.Image) -> Image.Image:
     return image.crop((0, table_top, w, table_bottom))
 
 
+def preprocess_header_for_ocr(region_image: Image.Image) -> np.ndarray:
+    """Specialized preprocessing for header region"""
+    gray = preprocess_for_ocr(region_image)
+    
+    gray = cv2.convertScaleAbs(gray, alpha=1.3, beta=10.0)
+    gray = cv2.medianBlur(gray, 3)
+    
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 1))
+    gray = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
+    gray = cv2.bilateralFilter(gray, 5, 50, 50)
+    gray = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 9, 2)
+    
+    return gray
+
+
 def extract_text_from_region(image: Image.Image, region_type: str = "full") -> str:
     """Extract text with region-specific preprocessing"""
     reader = _get_reader()
     
     if region_type == "header":
-        # For header: aggressive preprocessing for better character recognition
         region_image = detect_header_region(image)
-        gray = preprocess_for_ocr(region_image)
-        
-        # Enhanced preprocessing for header text
-        # 1. Increase contrast more aggressively
-        gray = cv2.convertScaleAbs(gray, alpha=2.0, beta=0.0)
-        
-        # 2. Apply morphological operations to clean up text
-        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
-        gray = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
-        
-        # 3. Denoise with bilateral filter
-        gray = cv2.bilateralFilter(gray, 9, 75, 75)
-        
-        # 4. Simple threshold to avoid parameter issues
-        _, gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        gray = preprocess_header_for_ocr(region_image)
         
     elif region_type == "table":
         # For table: standard preprocessing
@@ -124,6 +124,10 @@ def extract_text_from_region(image: Image.Image, region_type: str = "full") -> s
     
     results = reader.readtext(gray)
     text = results_to_text(results)
+    
+    if region_type == "header":
+        text = post_process_header_text(text)
+    
     return clean_ocr_text(text)
 
 
@@ -159,6 +163,36 @@ def results_to_text(results: list) -> str:
         lines.append("  ".join(t for _, t in current_line))
 
     return "\n".join(lines)
+
+
+def post_process_header_text(text: str) -> str:
+    """Post-process header text to correct common OCR misreadings"""
+    corrections = {
+        r'MiS\s+PASSPORT': 'M/S',
+        r'MIS\s+PASSPORT': 'M/S', 
+        r'MIS': 'M/S',
+        r'MiS': 'M/S',
+        r'M\s*/\s*S': 'M/S',
+        r'Involce\s+No\.?': 'Invoice No.',
+        r'Invoice\s+No\s*:': 'Invoice No.:',
+        r'Packine\s+List': 'Packing List',
+        r'Packine': 'Packing',
+        r'\[\s*': '[',
+        r'\s*\]': ']',
+        r'\*': '-',
+        r'!': '',
+        r'Welcht': 'Weight',
+        r'Weleht': 'Weight',
+        r'Measurcment': 'Measurement',
+        r'Fashlon': 'Fashion',
+        r'Editlon': 'Edition',
+    }
+    
+    corrected_text = text
+    for pattern, replacement in corrections.items():
+        corrected_text = re.sub(pattern, replacement, corrected_text, flags=re.IGNORECASE)
+    
+    return corrected_text
 
 
 def clean_ocr_text(text: str) -> str:
