@@ -206,33 +206,14 @@ def clean_ocr_text(text: str) -> str:
     return text.strip()
 
 
-def extract_text_from_image(image_path: str) -> str:
-    image = Image.open(image_path)
-    gray = preprocess_for_ocr(image)
-    reader = _get_reader()
-    results = reader.readtext(gray)
-    text = results_to_text(results)
-    return clean_ocr_text(text)
+from app.services.glm_ocr_service import extract_text_with_glm
 
+def extract_text_from_image(image_path: str) -> str:
+    return extract_text_with_glm(image_path)
 
 def extract_text_from_pil(image: Image.Image) -> str:
-    gray = preprocess_for_ocr(image)
-    reader = _get_reader()
-    results = reader.readtext(gray)
-    text = results_to_text(results)
-    return clean_ocr_text(text)
-
+    return extract_text_with_glm(image)
 
 def extract_text_from_pil_region_based(image: Image.Image, document_type: str = None) -> str:
-    """Region-based OCR extraction for better accuracy on structured documents"""
-    if document_type == "packing_list":
-        # For packing lists, use region-based approach
-        header_text = extract_text_from_region(image, "header")
-        table_text = extract_text_from_region(image, "table")
-        
-        # Combine header and table text with clear separation
-        combined_text = f"{header_text}\n\n{table_text}"
-        return combined_text
-    else:
-        # For other documents, use standard approach
-        return extract_text_from_pil(image)
+    # GLM OCR natively understands region layouts, so we no longer need manual crops
+    return extract_text_with_glm(image)
