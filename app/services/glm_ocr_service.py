@@ -4,6 +4,9 @@ from PIL import Image
 from transformers import AutoProcessor, AutoModelForImageTextToText
 import gc
 import tempfile
+from app.core.logger import get_logger
+
+logger = get_logger(__name__)
 
 # 1. Global Model state
 _model = None
@@ -16,7 +19,7 @@ def load_glm_ocr_model():
         return
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Loading GLM-OCR model on {device}... (This may take a moment)")
+    logger.info(f"Loading GLM-OCR model on {device}... (This may take a moment)")
     
     try:
         model_id = "zai-org/GLM-OCR" 
@@ -28,9 +31,9 @@ def load_glm_ocr_model():
             device_map="auto",
             low_cpu_mem_usage=True
         ).eval()
-        print("GLM-OCR successfully loaded!")
+        logger.info("GLM-OCR successfully loaded!")
     except Exception as e:
-        print(f"Failed to load GLM-OCR: {e}")
+        logger.error(f"Failed to load GLM-OCR: {e}")
 
 def extract_text_with_glm(image_source) -> str:
     """Extracts raw text from an image using GLM-OCR."""
@@ -91,7 +94,7 @@ def extract_text_with_glm(image_source) -> str:
         return output_text
         
     except Exception as e:
-        print(f"GLM OCR Error during extraction: {e}")
+        logger.error(f"GLM OCR Error during extraction: {e}")
         return ""
     finally:
         if temp_path and os.path.exists(temp_path):

@@ -1,9 +1,25 @@
 import json
-import logging
 from app.services.ollama_service import query_llm
+from app.core.logger import get_logger
+from app.schemas.manifeste import Manifeste
+from app.schemas.connaissement import Connaissement
+from app.schemas.bad import BonADelivrer
+from app.schemas.dum import DUM
+from app.schemas.packing_list import PackingList
+from app.schemas.quittance import Quittance
+from app.schemas.ectn import ECTN
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+SCHEMA_MODELS = {
+    "manifeste": Manifeste,
+    "connaissement": Connaissement,
+    "bad": BonADelivrer,
+    "dum": DUM,
+    "packing_list": PackingList,
+    "quittance": Quittance,
+    "ectn": ECTN
+}
+
+logger = get_logger(__name__)
 
 SCHEMA_FIELDS = {
     "manifeste": "numero_manifeste, nom_navire, numero_voyage, port_chargement, port_dechargement, numero_connaissement, poids_brut, nombre_colis, nature_colis, designation_commerciale, nif_destinataire",
@@ -66,26 +82,37 @@ Document text:
 """
     result = query_llm(prompt)
 
+    def validate_data(data: dict) -> dict:
+        schema = SCHEMA_MODELS.get(document_type)
+        if schema:
+            try:
+                # Pydantic strips out any hallucinated keys not in the schema
+                return schema(**data).model_dump()
+            except Exception as e:
+                logger.error(f"Pydantic validation error: {e}")
+                return data
+        return data
+
     try:
         extracted = json.loads(result)
         
         if document_type == "packing_list" and not extracted.get("destinataire"):
             extracted["destinataire"] = extract_destinataire_fallback(text)
         
-        return extracted
+        return validate_data(extracted)
     except json.JSONDecodeError as e:
-        print(f"=== JSON PARSING ERROR ===")
-        print(f"Error: {e}")
-        print(f"Raw LLM result: {repr(result)}")
+        logger.error("=== JSON PARSING ERROR ===")
+        logger.error(f"Error: {e}")
+        logger.error(f"Raw LLM result: {repr(result)}")
         
         cleaned = result.strip().removeprefix("```json").removesuffix("```").strip()
         try:
             extracted = json.loads(cleaned)
             if document_type == "packing_list" and not extracted.get("destinataire"):
                 extracted["destinataire"] = extract_destinataire_fallback(text)
-            return extracted
+            return validate_data(extracted)
         except json.JSONDecodeError:
-            print("Failed to parse JSON, returning empty dict")
+            logger.warning("Failed to parse JSON, returning empty dict")
             return {}
 
 def extract_destinataire_fallback(text: str) -> str:
