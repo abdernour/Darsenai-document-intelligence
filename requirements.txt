@@ -35,3 +35,12 @@ typing_extensions==4.15.0
 uvicorn==0.42.0
 watchfiles==1.1.1
 websockets==16.0
+
+# GPU-Accelerated GLM-OCR dependencies
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.5.1+cu121
+torchvision
+torchaudio
+transformers
+accelerate
+opencv-python

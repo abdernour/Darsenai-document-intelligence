@@ -24,3 +24,7 @@ uploads/
 Thumbs.db
 make_test_doc.py
 pdfinfo
+
+# scratch files
+*.pptx
+*.html
