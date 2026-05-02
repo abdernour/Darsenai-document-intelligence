@@ -70,7 +70,16 @@ function handleFiles(files) {
 
 // ── UPLOAD ─────────────────────────────────────────────────────────────────
 async function uploadFile(file) {
-  const doc = { id: Date.now() + Math.random(), file, filename: file.name, status: 'loading', type: null, data: null };
+  const objectURL = URL.createObjectURL(file);
+  const doc = { 
+    id: Date.now() + Math.random(), 
+    file, 
+    filename: file.name, 
+    status: 'loading', 
+    type: null, 
+    data: null,
+    url: objectURL 
+  };
   documents.push(doc);
   renderDocList();
   updateSteps();
@@ -79,21 +88,50 @@ async function uploadFile(file) {
   formData.append('file', file);
 
   try {
-    const res = await fetch(`${API}/extract`, { method: 'POST', body: formData });
-    if (!res.ok) throw new Error(await res.text());
-    const result = await res.json();
-    doc.status = 'ok';
-    doc.type   = result.document_type;
-    doc.data   = result.extracted_data;
-    doc.raw    = result.raw_text;
+    const response = await fetch(`${API}/extract`, { method: 'POST', body: formData });
+    if (!response.ok) throw new Error(await response.text());
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const msg = JSON.parse(line.slice(6));
+
+        if (msg.type === 'metadata') {
+          doc.type = msg.doc_type;
+          doc.raw = msg.raw_text;
+          renderDocList();
+          if (activeIndex === documents.indexOf(doc)) selectDoc(activeIndex);
+        } else if (msg.type === 'final') {
+          doc.status = 'ok';
+          doc.data = msg.data;
+          doc.confidence = msg.data._confidence || {};
+          delete doc.data._confidence; // cleanup
+          renderDocList();
+          updateValidateBtn();
+          updateSteps();
+          if (activeIndex === documents.indexOf(doc)) selectDoc(activeIndex);
+        } else if (msg.type === 'error') {
+          throw new Error(msg.message);
+        }
+      }
+    }
   } catch (e) {
     doc.status = 'error';
     doc.errorMsg = 'Échec de l\'extraction';
+    console.error(e);
+    renderDocList();
   }
-
-  renderDocList();
-  updateValidateBtn();
-  updateSteps();
 
   // auto select if none selected
   const idx = documents.indexOf(doc);
@@ -172,48 +210,75 @@ function selectDoc(i) {
   const extracted = fields.filter(([,v]) => v !== null).length;
   const total     = fields.length;
 
-  const keyInfo = [];
-  if (doc.data.nom_navire)           keyInfo.push(['Navire',    doc.data.nom_navire]);
-  if (doc.data.numero_conteneur)     keyInfo.push(['Conteneur', doc.data.numero_conteneur]);
-  if (doc.data.port_dechargement)    keyInfo.push(['Port dest.', doc.data.port_dechargement]);
-  if (doc.data.poids_brut)           keyInfo.push(['Poids brut', `${doc.data.poids_brut} kg`]);
-  if (doc.data.nif_destinataire || doc.data.nif_importateur)
-    keyInfo.push(['NIF', doc.data.nif_destinataire || doc.data.nif_importateur]);
-  if (doc.data.numero_connaissement) keyInfo.push(['N° BL', doc.data.numero_connaissement]);
-
-  const summaryHtml = keyInfo.length ? `
-    <div class="result-header fade-in" style="border-color:${c.border}">
-      ${keyInfo.slice(0,6).map(([k,v]) => `
-        <div class="result-kv">
-          <span class="result-kv-label">${k}</span>
-          <span class="result-kv-value">${v}</span>
-        </div>`).join('')}
-    </div>` : '';
-
-  const fieldsHtml = fields.map(([k, v]) => {
-    const isNull = v === null;
-    const confidenceDot = isNull
-      ? `<span class="confidence-dot" style="background:var(--border)" title="Non extrait"></span>`
-      : `<span class="confidence-dot" style="background:var(--green)" title="Extrait"></span>`;
-    return `
-      <div class="field-row">
-        <span class="field-key">${k}</span>
-        <span class="field-val ${isNull ? 'null-val' : ''}">${isNull ? 'null' : v}</span>
-        <span class="field-confidence">${confidenceDot}</span>
-      </div>`;
-  }).join('');
-
+  // Split View Container
   rightContent.innerHTML = `
-    ${summaryHtml}
-    <div class="fields-card fade-in">
-      <div class="fields-card-header">
-        <span class="fields-card-title">Champs extraits</span>
-        <span style="font-family:var(--mono);font-size:0.62rem;color:var(--muted)">
-          ${extracted} / ${total} champs
-        </span>
+    <div class="flex h-full gap-4 overflow-hidden">
+      <!-- Document Viewer -->
+      <div class="flex-1 bg-surface border border-border rounded-lg overflow-hidden relative">
+        <div class="absolute top-2 right-2 z-10 bg-dark/80 px-2 py-1 rounded text-[10px] text-muted font-mono">
+          APERÇU DOCUMENT
+        </div>
+        ${doc.file.type === 'application/pdf' 
+          ? `<iframe src="${doc.url}" class="w-full h-full border-none"></iframe>`
+          : `<div class="w-full h-full flex items-center justify-center p-4">
+               <img src="${doc.url}" class="max-w-full max-h-full object-contain shadow-2xl">
+             </div>`
+        }
       </div>
-      <div class="fields-list">${fieldsHtml}</div>
-    </div>`;
+
+      <!-- Data Panel -->
+      <div class="w-[450px] flex flex-col gap-4 overflow-y-auto pr-2 custom-scrollbar">
+        <div class="bg-surface/50 backdrop-blur-md border border-border rounded-xl overflow-hidden shadow-2xl">
+          <div class="px-5 py-4 border-bottom border-border bg-dark/30 flex items-center justify-between">
+            <span class="text-[11px] font-mono text-accent tracking-widest uppercase font-semibold">Champs extraits</span>
+            <span class="text-[10px] font-mono text-muted bg-dark/50 px-2 py-0.5 rounded-full border border-border/50">${extracted} / ${total}</span>
+          </div>
+          <div class="p-2 flex flex-col gap-1">
+            ${fields.map(([k, v]) => {
+              const isNull = v === null;
+              const conf = doc.confidence ? doc.confidence[k] : 1.0;
+              let confColor = 'bg-green-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]';
+              if (conf < 0.4) confColor = 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.4)]';
+              else if (conf < 0.8) confColor = 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]';
+
+              return `
+                <div class="group flex flex-col p-3 rounded-lg hover:bg-accent/5 transition-all duration-200 border border-transparent hover:border-accent/10">
+                  <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[10px] font-mono text-muted/80 uppercase tracking-wider">${k.replace(/_/g, ' ')}</span>
+                    <div class="flex items-center gap-2">
+                      <span class="text-[9px] font-mono text-muted/50">${Math.round(conf * 100)}%</span>
+                      <div class="w-1.5 h-1.5 rounded-full ${isNull ? 'bg-muted/30' : confColor}"></div>
+                    </div>
+                  </div>
+                  <textarea 
+                    rows="1"
+                    oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'"
+                    onchange="updateFieldValue(${i}, '${k}', this.value)"
+                    placeholder="Non extrait"
+                    class="bg-transparent border-none text-[13px] text-text/90 focus:ring-0 p-0 w-full resize-none min-h-[20px] leading-relaxed placeholder:italic placeholder:opacity-20 ${isNull ? 'italic opacity-40' : ''}"
+                  >${v || ''}</textarea>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Auto-resize textareas after rendering
+  setTimeout(() => {
+    rightContent.querySelectorAll('textarea').forEach(ta => {
+      ta.style.height = '';
+      ta.style.height = ta.scrollHeight + 'px';
+    });
+  }, 0);
+}
+
+function updateFieldValue(docIdx, key, val) {
+  documents[docIdx].data[key] = val;
+  showToast('Champ mis à jour', 'info');
+  // Optional: renderDocList() if summary depends on this field
+  renderDocList();
 }
 
 // ── VALIDATE ───────────────────────────────────────────────────────────────
@@ -286,6 +351,7 @@ function copyJSON(i) {
 }
 
 function removeDoc(i) {
+  if (documents[i].url) URL.revokeObjectURL(documents[i].url);
   documents.splice(i, 1);
   if (activeIndex >= documents.length) activeIndex = null;
   renderDocList();
@@ -297,6 +363,7 @@ function removeDoc(i) {
 }
 
 function resetAll() {
+  documents.forEach(d => { if (d.url) URL.revokeObjectURL(d.url); });
   documents = [];
   activeIndex = null;
   renderDocList();
@@ -338,6 +405,55 @@ function showToast(msg, type = 'info') {
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2500);
+}
+
+// ── EXPORT ─────────────────────────────────────────────────────────────────
+function exportData() {
+  const readyDocs = documents.filter(d => d.status === 'ok' && d.data);
+  if (readyDocs.length === 0) {
+    showToast('Aucun document à exporter', 'error');
+    return;
+  }
+
+  // Get all unique keys from all documents
+  const allKeys = new Set();
+  readyDocs.forEach(d => Object.keys(d.data).forEach(k => allKeys.add(k)));
+  const headers = ['filename', 'document_type', ...Array.from(allKeys)];
+
+  // Create CSV content
+  const csvRows = [];
+  csvRows.push(headers.join(','));
+
+  readyDocs.forEach(doc => {
+    const values = headers.map(header => {
+      let val = '';
+      if (header === 'filename') val = doc.filename;
+      else if (header === 'document_type') val = doc.type;
+      else val = doc.data[header] || '';
+      
+      // Escape commas and quotes for CSV
+      const escaped = ('' + val).replace(/"/g, '""');
+      return `"${escaped}"`;
+    });
+    csvRows.push(values.join(','));
+  });
+
+  const csvContent = csvRows.join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const fileName = `DARSEN_INTEL_EXPORT_${timestamp}.csv`;
+
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', fileName);
+  link.style.visibility = 'hidden';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  
+  showToast('Export CSV réussi ✓');
 }
 
 // init

@@ -4,8 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DarsenAI</title>
+<script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          dark: '#080C14',
+          surface: '#0D1520',
+          border: '#1E2D45',
+          accent: '#1B6FD8',
+          muted: '#4A6080',
+        }
+      }
+    }
+  }
+</script>
 </head>
 <body>
 
@@ -16,6 +32,7 @@
   </div>
   <div class="header-right">
     <span class="header-meta">INTELLIGENCE DOCUMENTAIRE — PORT D'ALGER</span>
+    <button class="btn-sm border-accent/30 text-accent hover:bg-accent/10" onclick="exportData()">Exporter CSV</button>
     <button class="btn-reset" onclick="resetAll()">Réinitialiser</button>
   </div>
 </header>
