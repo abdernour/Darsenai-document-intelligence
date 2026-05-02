@@ -22,7 +22,7 @@ def extract_text_from_pdf(pdf_path: str) -> str:
                     text += page_text + "\n"
                 else:
                     # this page is scanned — OCR it
-                    page_image = page.to_image(resolution=300).original
+                    page_image = page.to_image(resolution=200).original
                     text += extract_text_from_pil(page_image) + "\n"
         if text.strip():
             return text.strip()
@@ -33,7 +33,7 @@ def extract_text_from_pdf(pdf_path: str) -> str:
     try:
         images = convert_from_path(
             pdf_path,
-            dpi=300,
+            dpi=200,
             poppler_path=POPPLER_PATH
         )
         for image in images:
@@ -54,4 +54,4 @@ def parse_document(file_path: str) -> str:
     elif ext in SUPPORTED_IMAGES:
         return extract_text_from_image(file_path)
     else:
-        raise ValueError(f"Unsupported file type: {ext}")
+        raise ValueError(f"Unsupported file type: {ext}")
