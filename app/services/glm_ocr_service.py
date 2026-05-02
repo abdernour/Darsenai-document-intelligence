@@ -31,6 +31,7 @@ def load_glm_ocr_model():
             device_map="auto",
             low_cpu_mem_usage=True
         ).eval()
+        
         logger.info("GLM-OCR successfully loaded!")
     except Exception as e:
         logger.error(f"Failed to load GLM-OCR: {e}")
@@ -49,16 +50,27 @@ def extract_text_with_glm(image_source) -> str:
     
     temp_path = None
     try:
+        # Always load as PIL for resizing to accelerate VLM
         if isinstance(image_source, str):
-            image_path = image_source
+            img = Image.open(image_source)
         else:
-            fd, temp_path = tempfile.mkstemp(suffix=".png")
-            os.close(fd)
-            # Ensure consistency with EasyOCR fallback
-            if image_source.mode != "RGB":
-                image_source = image_source.convert("RGB")
-            image_source.save(temp_path)
-            image_path = temp_path
+            img = image_source
+            
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+            
+        # Downsize massive images to drastically reduce GPU memory and time
+        max_dim = 1500
+        if max(img.size) > max_dim:
+            ratio = max_dim / max(img.size)
+            new_size = (int(img.width * ratio), int(img.height * ratio))
+            logger.info(f"Downsizing image from {img.size} to {new_size} to accelerate VLM")
+            img = img.resize(new_size, Image.Resampling.LANCZOS)
+            
+        fd, temp_path = tempfile.mkstemp(suffix=".png")
+        os.close(fd)
+        img.save(temp_path)
+        image_path = temp_path
             
         messages = [
             {
