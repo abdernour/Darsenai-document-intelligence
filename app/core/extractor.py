@@ -1,5 +1,6 @@
 import json
-from app.services.ollama_service import query_llm
+import asyncio
+from app.services.ollama_service import query_llm_stream, query_llm
 from app.core.logger import get_logger
 from app.schemas.manifeste import Manifeste
 from app.schemas.connaissement import Connaissement
@@ -26,7 +27,7 @@ SCHEMA_FIELDS = {
     "connaissement": "numero_connaissement, chargeur, destinataire, nom_navire, port_chargement, port_dechargement, description_marchandises, poids_brut, numero_domiciliation",
     "bad": "raison_sociale_destinataire, numero_connaissement, numero_manifeste, nom_navire, poids_brut, date_validite",
     "dum": "bureau_douane, regime_douanier, nif_importateur, code_tarifaire, valeur_caf, origine, numero_domiciliation, numero_connaissement, poids_brut, numero_conteneur",
-    "packing_list": "chargeur, destinataire, numero_conteneur, numero_facture, poids_net, poids_brut, nombre_colis, contenu_detaille",
+    "packing_list": "chargeur, destinataire, numero_conteneur, numero_facture, poids_net, poids_brut, dimensions, nombre_colis, contenu_detaille",
     "quittance": "numero_escale, nom_navire, numero_connaissement, numero_conteneur, frais_acconage, frais_magasinage, tva, montant_total",
     "ectn": "numero_besc, nom_navire, chargeur, destinataire, numero_conteneur, port_chargement, port_dechargement, valeur_fret, incoterm, poids_brut",
 }
@@ -38,6 +39,7 @@ LAYOUT_HINTS = {
 - numero_facture: Find "Invoice No." or "Invoice No" and extract the value. Example: "Invoice No.: LY-M20250923893C-1" -> "LY-M20250923893C-1"
 - poids_net: Look for "Net Weight" or "Net Weight (KG)" - extract the number (e.g. 1205)
 - poids_brut: Look for "Gross Weight" or "Gross Weight (KG)" - extract the number (e.g. 1205)  
+- dimensions: Look for "Measurement" or "Volume (M3)" - extract the number (e.g. 12.68)
 - nombre_colis: Look for "Quantity" or "Quantity (UNIT)" - extract the number (e.g. 1)
 - contenu_detaille: Copy the goods description exactly, exclude weight/measurements
 - numero_conteneur: Container number if present (e.g. MSCU1234567-5)
@@ -45,8 +47,9 @@ LAYOUT_HINTS = {
 IMPORTANT: destinataire and numero_facture are usually in the document header section. Scan carefully for these patterns.
 """,
     "connaissement": """Layout rules for BILL OF LADING / CONNAISSEMENT:
-- chargeur: "Shipper", "Chargeur", "Expéditeur"
-- destinataire: "Consignee", "Destinataire" — not the notify party
+- chargeur: "Shipper", "Chargeur", "Expéditeur". Extract FULL name and complete address.
+- destinataire: "Consignee", "Destinataire" — not the notify party. Extract FULL name and complete address.
+- nom_navire: Include the vessel name AND the voyage number (e.g. "CMA CGM MEDITERRANEA - VOY 0924S")
 - numero_domiciliation: Algerian bank domiciliation number, often labeled "N° Domiciliation" or "Domiciliation Bancaire"
 """,
     "dum": """Layout rules for DUM (Déclaration Unique en Douane):
@@ -58,35 +61,34 @@ IMPORTANT: destinataire and numero_facture are usually in the document header se
 }
 
 
-def extract_fields(text: str, document_type: str) -> dict:
-    fields = SCHEMA_FIELDS.get(document_type, "")
+def _build_prompt(text: str, document_type: str) -> str:
+    if document_type not in SCHEMA_FIELDS:
+        document_type = "connaissement"
+
+    fields_to_extract = SCHEMA_FIELDS[document_type]
     layout_hint = LAYOUT_HINTS.get(document_type, "")
 
-    prompt = f"""You are extracting data from an Algerian port document of type: {document_type}.
-
-Extract only these fields: {fields}
-
+    return f"""Extract {document_type} data into a JSON object.
+Fields to extract: {fields_to_extract}
 {layout_hint}
-General rules:
-- Return only a flat JSON object with exactly these field names
-- ONLY extract values explicitly present in the document text — do NOT guess, infer, or invent values
-- If a field is not found verbatim in the text, set it to null — never substitute a plausible value
-- For numeric fields (poids_net, poids_brut, nombre_colis, etc.), copy the exact number from the document, no units
-- No explanation, no markdown, no nested objects
-- CRITICAL: For packing lists, carefully scan the entire document for "TO: M/S", "TO:", "Invoice No." - these fields are often in the header section
-- For destinataire: search line by line for patterns containing "TO" followed by "M/S" or ":" - the name may be separated by spaces or on the next line
-- If "TO: M/S" is found, extract everything after it on the same line or the next complete line that looks like a name
+Critical Rules:
+- Output MUST be a single flat JSON object.
+- Each field value must be a string or a number (or null), NEVER an object.
+- For companies (chargeur, destinataire), combine name and address into a single string.
+- Numbers: Copy exactly with decimals. No units.
+- No explanation or markdown.
+- IMPORTANT: For each field, estimate your confidence level from 0.0 to 1.0 based on OCR clarity. 
+- Return a separate field called "_confidence" which is a JSON object mapping each field name to its score.
 
-Document text:
+Text:
 {text}
 """
-    result = query_llm(prompt)
 
+def _parse_and_validate(result: str, text: str, document_type: str) -> dict:
     def validate_data(data: dict) -> dict:
         schema = SCHEMA_MODELS.get(document_type)
         if schema:
             try:
-                # Pydantic strips out any hallucinated keys not in the schema
                 return schema(**data).model_dump()
             except Exception as e:
                 logger.error(f"Pydantic validation error: {e}")
@@ -95,10 +97,12 @@ Document text:
 
     try:
         extracted = json.loads(result)
-        
+        if not isinstance(extracted, dict):
+            logger.warning(f"LLM returned non-dictionary JSON: {extracted}. Defaulting to empty dict.")
+            extracted = {}
+            
         if document_type == "packing_list" and not extracted.get("destinataire"):
             extracted["destinataire"] = extract_destinataire_fallback(text)
-        
         return validate_data(extracted)
     except json.JSONDecodeError as e:
         logger.error("=== JSON PARSING ERROR ===")
@@ -108,12 +112,37 @@ Document text:
         cleaned = result.strip().removeprefix("```json").removesuffix("```").strip()
         try:
             extracted = json.loads(cleaned)
+            if not isinstance(extracted, dict):
+                logger.warning(f"LLM returned non-dictionary JSON after cleanup: {extracted}. Defaulting to empty dict.")
+                extracted = {}
+                
             if document_type == "packing_list" and not extracted.get("destinataire"):
                 extracted["destinataire"] = extract_destinataire_fallback(text)
             return validate_data(extracted)
         except json.JSONDecodeError:
             logger.warning("Failed to parse JSON, returning empty dict")
             return {}
+
+def extract_fields(text: str, document_type: str) -> dict:
+    """Synchronous extraction for legacy routes."""
+    prompt = _build_prompt(text, document_type)
+    result = query_llm(prompt)
+    return _parse_and_validate(result, text, document_type)
+
+async def extract_fields_async(text: str, document_type: str, stream_queue: asyncio.Queue = None) -> dict:
+    """Asynchronous extraction for streaming routes."""
+    prompt = _build_prompt(text, document_type)
+    result = ""
+    async for chunk in query_llm_stream(prompt):
+        result += chunk
+        if stream_queue:
+            safe_chunk = json.dumps({"chunk": chunk})
+            await stream_queue.put(f"data: {safe_chunk}\n\n")
+            
+    if stream_queue:
+        await stream_queue.put(None) # EOF marker
+
+    return _parse_and_validate(result, text, document_type)
 
 def extract_destinataire_fallback(text: str) -> str:
     """Fallback pattern matching for destinataire extraction"""
