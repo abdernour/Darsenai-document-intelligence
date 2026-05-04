@@ -76,6 +76,7 @@ Critical Rules:
 - Each field value must be a string or a number (or null), NEVER an object.
 - For companies (chargeur, destinataire), combine name and address into a single string.
 - Numbers: Copy exactly with decimals. No units.
+- For dimensions: Extract as a string (e.g. "12.68") or a number.
 - No explanation or markdown.
 - IMPORTANT: For each field, estimate your confidence level from 0.0 to 1.0 based on OCR clarity. 
 - Return a separate field called "_confidence" which is a JSON object mapping each field name to its score.
@@ -88,10 +89,18 @@ def _parse_and_validate(result: str, text: str, document_type: str) -> dict:
     def validate_data(data: dict) -> dict:
         schema = SCHEMA_MODELS.get(document_type)
         if schema:
+            # Remove _confidence temporarily to avoid validation error if extra fields not allowed
+            confidence = data.pop("_confidence", None)
             try:
-                return schema(**data).model_dump()
+                validated = schema(**data).model_dump()
+                if confidence:
+                    validated["_confidence"] = confidence
+                return validated
             except Exception as e:
                 logger.error(f"Pydantic validation error: {e}")
+                # Put it back if validation failed
+                if confidence:
+                    data["_confidence"] = confidence
                 return data
         return data
 

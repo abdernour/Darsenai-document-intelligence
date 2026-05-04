@@ -7,6 +7,6 @@ class PackingList(BaseModel):
     numero_facture: str | None = None
     poids_net: float | None = None
     poids_brut: float | None = None
-    dimensions: str | None = None
+    dimensions: float | str | None = None
     nombre_colis: int | None = None
     contenu_detaille: str | None = None

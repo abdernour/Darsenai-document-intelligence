@@ -1,5 +1,6 @@
 import os
 import torch
+import re
 from PIL import Image
 from transformers import AutoProcessor, AutoModelForImageTextToText
 import gc
@@ -36,7 +37,7 @@ def load_glm_ocr_model():
     except Exception as e:
         logger.error(f"Failed to load GLM-OCR: {e}")
 
-def extract_text_with_glm(image_source) -> str:
+def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict:
     """Extracts raw text from an image using GLM-OCR."""
     global _model, _processor
     

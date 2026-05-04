@@ -1,57 +1,43 @@
 import os
 import pdfplumber
 from pdf2image import convert_from_path
+import logging
 from app.services.ocr_service import (
     extract_text_from_image,
     extract_text_from_pil,
+    extract_text_with_glm,
     SUPPORTED_IMAGES
 )
+
+logger = logging.getLogger(__name__)
 
 POPPLER_PATH = r"C:\Users\STS\Downloads\Release-25.12.0-0\poppler-25.12.0\Library\bin"
 
 
-def extract_text_from_pdf(pdf_path: str) -> str:
-    text = ""
+def parse_document(file_path: str) -> str:
+    """Extracts text from a PDF or image file."""
+    ext = os.path.splitext(file_path)[1].lower()
+    
+    if ext == '.pdf':
+        return parse_pdf(file_path)
+    elif ext in ['.png', '.jpg', '.jpeg', '.tiff', '.bmp']:
+        return extract_text_with_glm(file_path)
+    return ""
 
-    # try pdfplumber page by page
+def parse_pdf(pdf_path: str) -> str:
+    text = ""
     try:
         with pdfplumber.open(pdf_path) as pdf:
             for page in pdf.pages:
+                # Try digital extraction first
                 page_text = page.extract_text()
-                if page_text and page_text.strip():
+                if page_text and len(page_text.strip()) > 50:
                     text += page_text + "\n"
                 else:
-                    # this page is scanned — OCR it
+                    # OCR fallback
                     page_image = page.to_image(resolution=200).original
-                    text += extract_text_from_pil(page_image) + "\n"
-        if text.strip():
-            return text.strip()
-    except Exception:
-        pass
-
-    # full fallback — convert entire PDF to images and OCR
-    try:
-        images = convert_from_path(
-            pdf_path,
-            dpi=200,
-            poppler_path=POPPLER_PATH
-        )
-        for image in images:
-            text += extract_text_from_pil(image) + "\n"
-        if text.strip():
-            return text.strip()
+                    text += extract_text_with_glm(page_image) + "\n"
+        return text
     except Exception as e:
-        raise ValueError(f"Could not extract text from PDF: {e}")
-
-    raise ValueError("PDF appears to be empty or unreadable")
-
-
-def parse_document(file_path: str) -> str:
-    ext = os.path.splitext(file_path)[1].lower()
-
-    if ext == ".pdf":
-        return extract_text_from_pdf(file_path)
-    elif ext in SUPPORTED_IMAGES:
-        return extract_text_from_image(file_path)
-    else:
-        raise ValueError(f"Unsupported file type: {ext}")
+        logger.error(f"Error parsing PDF: {e}")
+        return ""
