@@ -4,6 +4,16 @@ const API = '';
 let documents = [];
 let activeIndex = null;
 
+const SCHEMA_FIELDS = {
+  manifeste: "numero_manifeste, nom_navire, numero_voyage, port_chargement, port_dechargement, numero_connaissement, poids_brut, nombre_colis, nature_colis, designation_commerciale, nif_destinataire",
+  connaissement: "numero_connaissement, chargeur, destinataire, nom_navire, port_chargement, port_dechargement, description_marchandises, poids_brut, numero_domiciliation",
+  bad: "raison_sociale_destinataire, numero_connaissement, numero_manifeste, nom_navire, poids_brut, date_validite",
+  dum: "bureau_douane, regime_douanier, nif_importateur, code_tarifaire, valeur_caf, origine, numero_domiciliation, numero_connaissement, poids_brut, numero_conteneur",
+  packing_list: "chargeur, destinataire, numero_conteneur, numero_facture, poids_net, poids_brut, dimensions, nombre_colis, contenu_detaille",
+  quittance: "numero_escale, nom_navire, numero_connaissement, numero_conteneur, frais_acconage, frais_magasinage, tva, montant_total",
+  ectn: "numero_besc, nom_navire, chargeur, destinataire, numero_conteneur, port_chargement, port_dechargement, valeur_fret, incoterm, poids_brut",
+};
+
 // ── DOM REFS ───────────────────────────────────────────────────────────────
 const dropZone    = document.getElementById('dropZone');
 const fileInput   = document.getElementById('fileInput');
@@ -43,7 +53,7 @@ function updateSteps() {
 }
 
 // ── DROP ZONE ──────────────────────────────────────────────────────────────
-dropZone.addEventListener('click', () => fileInput.click());
+// dropZone.addEventListener('click', () => fileInput.click()); // REMOVED: redundant with overlay input
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
 dropZone.addEventListener('drop', e => {
@@ -110,6 +120,10 @@ async function uploadFile(file) {
         if (msg.type === 'metadata') {
           doc.type = msg.doc_type;
           doc.raw = msg.raw_text;
+          // Pre-populate data with nulls to show the fields early
+          const fields = SCHEMA_FIELDS[doc.type] || SCHEMA_FIELDS['connaissement'];
+          doc.data = fields.split(', ').reduce((acc, f) => ({ ...acc, [f]: null }), {});
+          doc.status = 'processing'; // Change status to show fields but keep loading indicator
           renderDocList();
           if (activeIndex === documents.indexOf(doc)) selectDoc(activeIndex);
         } else if (msg.type === 'final') {
@@ -122,6 +136,7 @@ async function uploadFile(file) {
           updateSteps();
           if (activeIndex === documents.indexOf(doc)) selectDoc(activeIndex);
         } else if (msg.type === 'error') {
+          console.error('Server side extraction error:', msg.message);
           throw new Error(msg.message);
         }
       }
@@ -176,17 +191,24 @@ function getSummary(doc) {
 
 // ── SELECT DOC ─────────────────────────────────────────────────────────────
 function selectDoc(i) {
+  if (i === null || !documents[i]) {
+    showEmpty();
+    return;
+  }
   activeIndex = i;
   renderDocList();
   const doc = documents[i];
   rightTitle.textContent = doc.filename;
 
+  const isLoading = doc.status === 'loading' || doc.status === 'processing';
+
   if (doc.status === 'loading') {
+    // Only show full-screen loader for the very first stage (Parsing/OCR)
     rightActions.innerHTML = '';
     rightContent.innerHTML = `
       <div class="loading-box">
         <div class="spinner"></div>
-        <div class="loading-text">Extraction en cours...</div>
+        <div class="loading-text">OCR & Analyse du type...</div>
       </div>`;
     return;
   }
@@ -214,7 +236,13 @@ function selectDoc(i) {
   rightContent.innerHTML = `
     <div class="flex h-full gap-4 overflow-hidden">
       <!-- Document Viewer -->
-      <div class="flex-1 bg-surface border border-border rounded-lg overflow-hidden relative">
+      <div class="flex-1 bg-surface border border-border rounded-lg overflow-hidden relative" id="viewer-container">
+        ${isLoading ? `
+          <div class="absolute inset-0 z-20 bg-dark/40 backdrop-blur-[2px] flex flex-col items-center justify-center gap-4">
+            <div class="spinner w-8 h-8"></div>
+            <div class="text-[11px] font-mono text-accent animate-pulse">EXTRACTION EN COURS...</div>
+          </div>
+        ` : ''}
         <div class="absolute top-2 right-2 z-10 bg-dark/80 px-2 py-1 rounded text-[10px] text-muted font-mono">
           APERÇU DOCUMENT
         </div>
@@ -408,6 +436,64 @@ function showToast(msg, type = 'info') {
 }
 
 // ── EXPORT ─────────────────────────────────────────────────────────────────
+function highlightField(key, value) {
+  const doc = documents[activeIndex];
+  if (!doc || !doc.boxes || doc.boxes.length === 0) return;
+
+  const overlay = document.getElementById('overlay-container');
+  const img = document.getElementById('doc-image');
+  if (!overlay || !img) return;
+
+  overlay.innerHTML = ''; // clear previous
+
+  // Find boxes that contain parts of the value
+  // We use fuzzy matching: check if any box text is contained in the value
+  const words = value.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+  const targetBoxes = doc.boxes.filter(b => {
+    const boxText = b.text.toLowerCase();
+    return words.some(w => boxText.includes(w)) || boxText.includes(value.toLowerCase());
+  });
+
+  if (targetBoxes.length === 0) {
+    showToast(`Source non trouvée pour "${key}"`, 'info');
+    return;
+  }
+
+  // Calculate scaling
+  const rect = img.getBoundingClientRect();
+  const wrapper = document.getElementById('image-wrapper').getBoundingClientRect();
+  
+  // Image might be centered, so we need offset
+  const offsetX = rect.left - wrapper.left;
+  const offsetY = rect.top - wrapper.top;
+  const scaleX = rect.width / 1000; // GLM uses 0-1000 scale
+  const scaleY = rect.height / 1000;
+
+  targetBoxes.forEach(b => {
+    const [x1, y1, x2, y2] = b.box;
+    const boxEl = document.createElement('div');
+    boxEl.style.position = 'absolute';
+    boxEl.style.left = `${offsetX + x1 * scaleX}px`;
+    boxEl.style.top = `${offsetY + y1 * scaleY}px`;
+    boxEl.style.width = `${(x2 - x1) * scaleX}px`;
+    boxEl.style.height = `${(y2 - y1) * scaleY}px`;
+    boxEl.style.border = '2px solid var(--accent)';
+    boxEl.style.background = 'rgba(59, 130, 246, 0.2)';
+    boxEl.style.boxShadow = '0 0 15px var(--accent)';
+    boxEl.style.borderRadius = '2px';
+    boxEl.style.zIndex = '20';
+    boxEl.style.transition = 'all 0.3s';
+    
+    overlay.appendChild(boxEl);
+    
+    // Auto-remove after 3 seconds
+    setTimeout(() => {
+      boxEl.style.opacity = '0';
+      setTimeout(() => boxEl.remove(), 300);
+    }, 3000);
+  });
+}
+
 function exportData() {
   const readyDocs = documents.filter(d => d.status === 'ok' && d.data);
   if (readyDocs.length === 0) {
@@ -456,5 +542,5 @@ function exportData() {
   showToast('Export CSV réussi ✓');
 }
 
-// init
+// ── INIT ──────────────────────────────────────────────────────────────────
 showEmpty();
