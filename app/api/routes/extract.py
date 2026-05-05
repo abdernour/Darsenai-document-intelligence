@@ -43,8 +43,8 @@ async def extract_document(file: UploadFile = File(...)):
 
     async def stream_extraction():
         try:
-            # 1. Parsing (OCR)
-            raw_text = await asyncio.to_thread(parse_document, temp_path)
+            # 1. Parsing (OCR) - Now async with lock management
+            raw_text = await parse_document(temp_path)
             
             # 2. Detection
             doc_type = await asyncio.to_thread(detect_document_type, raw_text)

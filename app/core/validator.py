@@ -10,7 +10,12 @@ def validate_documents(documents: list[dict]) -> dict:
         if doc.get("numero_conteneur"):
             container_numbers.add(str(doc["numero_conteneur"]).strip())
         if doc.get("poids_brut"):
-            weights.add(str(doc["poids_brut"]).strip())
+            try:
+                # Convert to float to handle 4850 vs 4850.0 discrepancies
+                w = float(str(doc["poids_brut"]).strip().replace(',', '.'))
+                weights.add(w)
+            except ValueError:
+                weights.add(str(doc["poids_brut"]).strip())
         if doc.get("numero_connaissement"):
             bl_numbers.add(str(doc["numero_connaissement"]).strip())
         if doc.get("nif_importateur") or doc.get("nif_destinataire"):

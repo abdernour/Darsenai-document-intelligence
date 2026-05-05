@@ -1,0 +1,62 @@
+[
+  {
+    "model": "qwen2.5:3b",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  },
+  {
+    "model": "phi3.5:latest",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  },
+  {
+    "model": "mistral:latest",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  },
+  {
+    "model": "qwen2.5:7b",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  },
+  {
+    "model": "gemma2:9b",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  },
+  {
+    "model": "qwen2.5:latest",
+    "detection_correct": false,
+    "detection_time": 0.0,
+    "json_valid": false,
+    "fields_correct": 0,
+    "fields_total": 8,
+    "extraction_time": 0.0,
+    "total_time": 0.0
+  }
+]

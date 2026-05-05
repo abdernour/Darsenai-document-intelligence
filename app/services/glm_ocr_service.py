@@ -1,7 +1,7 @@
 import os
 import torch
 import re
-from PIL import Image
+from PIL import Image, ImageOps, ImageFilter
 from transformers import AutoProcessor, AutoModelForImageTextToText
 import gc
 import tempfile
@@ -9,9 +9,12 @@ from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 
+import asyncio
+
 # 1. Global Model state
 _model = None
 _processor = None
+_model_lock = asyncio.Lock()  # Prevent multiple images from hitting the GPU at once
 
 def load_glm_ocr_model():
     """Initializes the GLM OCR model into memory."""
@@ -37,9 +40,9 @@ def load_glm_ocr_model():
     except Exception as e:
         logger.error(f"Failed to load GLM-OCR: {e}")
 
-def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict:
+async def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict:
     """Extracts raw text from an image using GLM-OCR."""
-    global _model, _processor
+    global _model, _processor, _model_lock
     
     if _model is None:
         load_glm_ocr_model()
@@ -51,7 +54,7 @@ def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict
     
     temp_path = None
     try:
-        # Always load as PIL for resizing to accelerate VLM
+        # 1. Image Pre-processing (Faster to do outside the lock)
         if isinstance(image_source, str):
             img = Image.open(image_source)
         else:
@@ -60,12 +63,16 @@ def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict
         if img.mode != "RGB":
             img = img.convert("RGB")
             
-        # Downsize massive images to drastically reduce GPU memory and time
-        max_dim = 1500
+        # Optimization: Image Pre-processing for better OCR speed/accuracy
+        # 1. Grayscale & Contrast boost (helps the model focus on text)
+        gray = img.convert("L")
+        img = ImageOps.autocontrast(gray, cutoff=0.5).convert("RGB")
+        
+        # Optimization: More aggressive resizing for noisy scans
+        max_dim = 1200 # Reduced from 1500 for better speed/memory balance
         if max(img.size) > max_dim:
             ratio = max_dim / max(img.size)
             new_size = (int(img.width * ratio), int(img.height * ratio))
-            logger.info(f"Downsizing image from {img.size} to {new_size} to accelerate VLM")
             img = img.resize(new_size, Image.Resampling.LANCZOS)
             
         fd, temp_path = tempfile.mkstemp(suffix=".png")
@@ -74,35 +81,33 @@ def extract_text_with_glm(image_source, return_json: bool = False) -> str | dict
         image_path = temp_path
             
         messages = [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "url": image_path
-                    },
-                    {
-                        "type": "text",
-                        "text": "Text Recognition:"
-                    }
-                ],
-            }
+            {"role": "user", "content": [{"type": "image", "url": image_path}, {"type": "text", "text": "Text Recognition:"}]}
         ]
         
-        inputs = _processor.apply_chat_template(
-            messages,
-            tokenize=True,
-            add_generation_prompt=True,
-            return_dict=True,
-            return_tensors="pt"
-        ).to(device)
-        
-        inputs.pop("token_type_ids", None)
-        
-        with torch.no_grad():
-            generated_ids = _model.generate(**inputs, max_new_tokens=8192)
+        # 2. Sequential Queue Management
+        # We use a lock to ensure only ONE image is processed by the GPU at a time.
+        # This prevents system slowdowns and memory crashes when uploading many files.
+        async with _model_lock:
+            inputs = _processor.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt"
+            ).to(device)
             
-        output_text = _processor.decode(generated_ids[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+            inputs.pop("token_type_ids", None)
+            
+            with torch.no_grad():
+                # Speed optimization: Reduced max tokens and simplified inference
+                generated_ids = _model.generate(
+                    **inputs, 
+                    max_new_tokens=2048, # Further reduced from 3072
+                    do_sample=False,      # Faster deterministic generation
+                    use_cache=True        # Use KV cache for speed
+                )
+                
+            output_text = _processor.decode(generated_ids[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         
         return output_text
         

@@ -14,17 +14,17 @@ logger = logging.getLogger(__name__)
 POPPLER_PATH = r"C:\Users\STS\Downloads\Release-25.12.0-0\poppler-25.12.0\Library\bin"
 
 
-def parse_document(file_path: str) -> str:
+async def parse_document(file_path: str) -> str:
     """Extracts text from a PDF or image file."""
     ext = os.path.splitext(file_path)[1].lower()
     
     if ext == '.pdf':
-        return parse_pdf(file_path)
+        return await parse_pdf(file_path)
     elif ext in ['.png', '.jpg', '.jpeg', '.tiff', '.bmp']:
-        return extract_text_with_glm(file_path)
+        return await extract_text_with_glm(file_path)
     return ""
 
-def parse_pdf(pdf_path: str) -> str:
+async def parse_pdf(pdf_path: str) -> str:
     text = ""
     try:
         with pdfplumber.open(pdf_path) as pdf:
@@ -36,7 +36,7 @@ def parse_pdf(pdf_path: str) -> str:
                 else:
                     # OCR fallback
                     page_image = page.to_image(resolution=200).original
-                    text += extract_text_with_glm(page_image) + "\n"
+                    text += await extract_text_with_glm(page_image) + "\n"
         return text
     except Exception as e:
         logger.error(f"Error parsing PDF: {e}")

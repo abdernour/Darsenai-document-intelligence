@@ -1,0 +1,52 @@
+=== DEBUGGING EXTRACTION FOR: packing.jpg ===
+
+STEP 1: STANDARD OCR
+Standard OCR text length: 526
+Standard OCR text (first 500 chars):
+NANSHA AUTOMOBILE GROUP LIMITED
+ROOM D07, &F.KAI FAK FACTORY BUILDING PHASE 2, NO 99 KING FUK STREET, SAN PO KONG, HONG KONG
+PACKING LIST
+Sic No : LY-8420250923893C
+Involce No.
+TO:Mis PASSPORT (Packine LIst No: [Ly 8120250923893C-1
+Date: 23 September 2025
+From: To: SkiKDA AlgeRia
+Marks Description Quantity (Unit) Net Welcht (KG) Gross Weleht (KG) Measurcment (m')
+NiM MGS 1BODVVT Manual Youth Fashlon Editlon 1205-00 1205.00 12.68
+IOTAL; 1205.00 KGS 1205.00 KGS 12,.68 M
+Limited
+ond o1 Aulomobilc b
+
+STEP 2: DOCUMENT TYPE DETECTION
+Detected document type: packing_list
+
+STEP 3: REGION-BASED OCR FOR PACKING LIST
+Region-based OCR text length: 514
+Region-based OCR text (first 500 chars):
+NANSHA AUTOMOBILE GROUP LIMITED
+ROOM D07, SF. KAI TAK FACTORY BUILDENG PHASE 2, NO. 99 KING FUK STREET , SAN PO KONG. HONG KONG
+PACKING LIST
+
+sIc No : LY 820250923893C
+Involce No : [LY-*1202509238930 !
+IO:MiS PASSPORT Packine List No; [LY-8120250923893C-1
+Date: 23 September 2025
+NanSHA, CHINA To:
+From:
+Quantity Net Welght Gross Weleht Measurcment
+Marks Description (Unit) (KG) (KG) (m')
+MGS 1BODVVT Manual Youth Fashlon Edition 1205.00 1205.00 12.68
+Nim Vin CoDe:LSJA36U315*090069
+1205.00 KGS 1205.
+
+STEP 4: EXTRACTION WITH REGION-BASED OCR
+STEP 5: FINAL RESULTS
+Extracted data:
+  chargeur: NANSHA AUTOMOBILE GROUP LIMITED
+  destinataire: None
+  numero_conteneur: None
+  numero_facture: LY-820250923893C-1
+  poids_net: 1205
+  poids_brut: 1205
+  nombre_colis: 1
+  contenu_detaille: Manual Youth Fashlon Edition
