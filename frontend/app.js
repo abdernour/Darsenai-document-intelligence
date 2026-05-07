@@ -52,6 +52,38 @@ function updateSteps() {
   step3.className = 'step' + (done >= 2 ? ' active' : '');
 }
 
+// ── RESIZER ────────────────────────────────────────────────────────────────
+function initResizer() {
+  const resizer = document.getElementById('resizer');
+  const leftPanel = document.querySelector('.left-panel');
+  let isResizing = false;
+
+  resizer.addEventListener('mousedown', (e) => {
+    isResizing = true;
+    resizer.classList.add('active');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isResizing) return;
+    const newWidth = e.clientX;
+    if (newWidth > 200 && newWidth < 800) {
+      leftPanel.style.width = `${newWidth}px`;
+    }
+  });
+
+  document.addEventListener('mouseup', () => {
+    isResizing = false;
+    resizer.classList.remove('active');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+}
+
+// Initialize on load
+document.addEventListener('DOMContentLoaded', initResizer);
+
 // ── DROP ZONE ──────────────────────────────────────────────────────────────
 // dropZone.addEventListener('click', () => fileInput.click()); // REMOVED: redundant with overlay input
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
@@ -234,9 +266,9 @@ function selectDoc(i) {
 
   // Split View Container
   rightContent.innerHTML = `
-    <div class="flex h-full gap-4 overflow-hidden">
+    <div class="split-container">
       <!-- Document Viewer -->
-      <div class="flex-1 bg-surface border border-border rounded-lg overflow-hidden relative" id="viewer-container">
+      <div class="viewer-pane" id="viewer-container">
         ${isLoading ? `
           <div class="absolute inset-0 z-20 bg-dark/40 backdrop-blur-[2px] flex flex-col items-center justify-center gap-4">
             <div class="spinner w-8 h-8"></div>
@@ -254,8 +286,11 @@ function selectDoc(i) {
         }
       </div>
 
+      <!-- Inner Resizer -->
+      <div class="inner-resizer" id="inner-resizer"></div>
+
       <!-- Data Panel -->
-      <div class="w-[450px] flex flex-col gap-4 overflow-y-auto pr-2 custom-scrollbar">
+      <div class="data-pane custom-scrollbar">
         <div class="bg-surface/50 backdrop-blur-md border border-border rounded-xl overflow-hidden shadow-2xl">
           <div class="px-5 py-4 border-bottom border-border bg-dark/30 flex items-center justify-between">
             <span class="text-[11px] font-mono text-accent tracking-widest uppercase font-semibold">Champs extraits</span>
@@ -299,7 +334,41 @@ function selectDoc(i) {
       ta.style.height = '';
       ta.style.height = ta.scrollHeight + 'px';
     });
+    initInnerResizer();
   }, 0);
+}
+
+function initInnerResizer() {
+  const resizer = document.getElementById('inner-resizer');
+  if (!resizer) return;
+  
+  const container = resizer.parentElement;
+  const viewerPane = container.querySelector('.viewer-pane');
+  const dataPane = container.querySelector('.data-pane');
+  let isResizing = false;
+
+  resizer.addEventListener('mousedown', (e) => {
+    isResizing = true;
+    resizer.classList.add('active');
+    document.body.style.cursor = 'col-resize';
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isResizing) return;
+    const containerRect = container.getBoundingClientRect();
+    const relativeX = e.clientX - containerRect.left;
+    const percentage = (relativeX / containerRect.width) * 100;
+    
+    if (percentage > 20 && percentage < 80) {
+      viewerPane.style.flex = `0 0 ${percentage}%`;
+    }
+  });
+
+  document.addEventListener('mouseup', () => {
+    isResizing = false;
+    resizer.classList.remove('active');
+    document.body.style.cursor = '';
+  });
 }
 
 function updateFieldValue(docIdx, key, val) {
