@@ -5,9 +5,9 @@ import logging
 from app.services.ocr_service import (
     extract_text_from_image,
     extract_text_from_pil,
-    extract_text_with_glm,
     SUPPORTED_IMAGES
 )
+from app.services.glm_ocr_service import extract_text_with_glm
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +20,13 @@ async def parse_document(file_path: str) -> str:
     
     if ext == '.pdf':
         return await parse_pdf(file_path)
-    elif ext in ['.png', '.jpg', '.jpeg', '.tiff', '.bmp']:
-        return await extract_text_with_glm(file_path)
+    elif ext in ['.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.webp']:
+        # Prefer GLM OCR for better accuracy
+        try:
+            return await extract_text_with_glm(file_path)
+        except Exception as e:
+            logger.error(f"GLM OCR failed, falling back to EasyOCR: {e}")
+            return extract_text_from_image(file_path)
     return ""
 
 async def parse_pdf(pdf_path: str) -> str:
@@ -34,9 +39,13 @@ async def parse_pdf(pdf_path: str) -> str:
                 if page_text and len(page_text.strip()) > 50:
                     text += page_text + "\n"
                 else:
-                    # OCR fallback
+                    # OCR fallback - Prefer GLM OCR
                     page_image = page.to_image(resolution=200).original
-                    text += await extract_text_with_glm(page_image) + "\n"
+                    try:
+                        text += await extract_text_with_glm(page_image) + "\n"
+                    except Exception as e:
+                        logger.error(f"GLM OCR failed for PDF page, falling back to EasyOCR: {e}")
+                        text += extract_text_from_pil(page_image) + "\n"
         return text
     except Exception as e:
         logger.error(f"Error parsing PDF: {e}")
