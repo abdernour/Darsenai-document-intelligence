@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 @router.post("/debug-ocr")
-def debug_ocr(file: UploadFile = File(...)):
+async def debug_ocr(file: UploadFile = File(...)):
     # preserve original extension
     ext = os.path.splitext(file.filename)[1].lower()
     temp_path = f"temp_{file.filename}{ext}" if not file.filename.endswith(ext) else f"temp_{file.filename}"
@@ -26,39 +26,45 @@ def debug_ocr(file: UploadFile = File(...)):
         shutil.copyfileobj(file.file, buffer)
 
     try:
-        raw_text = parse_document(temp_path)
+        raw_text = await parse_document(temp_path)
         return {"raw_text": raw_text, "length": len(raw_text)}
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
 
+# --- GLOBAL GPU LOCK ---
+# Force sequential execution so the GPU doesn't run out of VRAM or get overloaded
+gpu_lock = asyncio.Lock()
+
 @router.post("/extract")
 async def extract_document(file: UploadFile = File(...)):
     # preserve original extension
     ext = os.path.splitext(file.filename)[1].lower()
-    temp_path = f"temp_{file.filename}{ext}" if not file.filename.endswith(ext) else f"temp_{file.filename}"
+    temp_path = f"temp_{uuid.uuid4()}{ext}"
 
     with open(temp_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
     async def stream_extraction():
         try:
-            # 1. Parsing (OCR) - Now async with lock management
-            raw_text = await parse_document(temp_path)
-            
-            # 2. Detection
-            doc_type = await asyncio.to_thread(detect_document_type, raw_text)
+            # 1. Acquire GPU lock for sequential OCR processing
+            async with gpu_lock:
+                logger.info(f"Acquired GPU lock for {file.filename}")
+                raw_text = await parse_document(temp_path)
+                doc_type = await asyncio.to_thread(detect_document_type, raw_text)
+                logger.info(f"Released GPU lock for {file.filename}")
             
             # Send initial metadata
             yield f"data: {json.dumps({'type': 'metadata', 'doc_type': doc_type, 'raw_text': raw_text})}\n\n"
 
-            # 3. Async Extraction with internal streaming
+            # 2. Async Extraction (Ollama handles its own queueing usually)
             extracted_data = await extract_fields_async(raw_text, doc_type)
             
             # Send final result
             yield f"data: {json.dumps({'type': 'final', 'data': extracted_data})}\n\n"
             
         except Exception as e:
+            logger.error(f"Extraction error for {file.filename}: {str(e)}")
             yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
         finally:
             if os.path.exists(temp_path):
@@ -76,8 +82,8 @@ async def process_document_task(job_id: str, file_path: str):
         # Force sequential execution so the GPU doesn't run out of VRAM
         async with gpu_lock:
             logger.info(f"Job {job_id} acquired GPU lock. Starting extraction...")
-            # Run heavy CPU/GPU blocking code in a threadpool
-            raw_text = await asyncio.to_thread(parse_document, file_path)
+            # Run heavy CPU/GPU blocking code
+            raw_text = await parse_document(file_path)
             doc_type = await asyncio.to_thread(detect_document_type, raw_text)
             
         # GPU lock released! Now run the lightweight AsyncIO LLM stream
