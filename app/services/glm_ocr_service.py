@@ -69,11 +69,11 @@ async def extract_text_with_glm(image_source, return_json: bool = False) -> str 
         img = ImageOps.autocontrast(gray, cutoff=0.5).convert("RGB")
         
         # Optimization: More aggressive resizing for noisy scans
-        max_dim = 1200 # Reduced from 1500 for better speed/memory balance
+        max_dim = 1000 # Reduced from 1200 for significant speed boost
         if max(img.size) > max_dim:
             ratio = max_dim / max(img.size)
             new_size = (int(img.width * ratio), int(img.height * ratio))
-            img = img.resize(new_size, Image.Resampling.LANCZOS)
+            img = img.resize(new_size, Image.Resampling.BILINEAR) # Bilinear is faster than Lanczos
             
         fd, temp_path = tempfile.mkstemp(suffix=".png")
         os.close(fd)
@@ -102,9 +102,10 @@ async def extract_text_with_glm(image_source, return_json: bool = False) -> str 
                 # Speed optimization: Reduced max tokens and simplified inference
                 generated_ids = _model.generate(
                     **inputs, 
-                    max_new_tokens=2048, # Further reduced from 3072
+                    max_new_tokens=1536, # Reduced from 2048 for faster generation
                     do_sample=False,      # Faster deterministic generation
-                    use_cache=True        # Use KV cache for speed
+                    use_cache=True,       # Use KV cache for speed
+                    num_beams=1           # Greedy search is fastest
                 )
                 
             output_text = _processor.decode(generated_ids[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
