@@ -143,7 +143,7 @@ async function uploadFile(file) {
         if (msg.type === 'metadata') {
           doc.type = msg.doc_type;
           doc.raw = msg.raw_text;
-          // Pre-populate data as empty dict for dynamic extraction
+          // Initialize data object
           doc.data = {};
           doc.status = 'processing'; // Change status to show fields but keep loading indicator
           renderDocList();
