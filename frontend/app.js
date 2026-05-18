@@ -143,7 +143,7 @@ async function uploadFile(file) {
         if (msg.type === 'metadata') {
           doc.type = msg.doc_type;
           doc.raw = msg.raw_text;
-          // Pre-populate data as empty dict for dynamic extraction
+          // Initialize data object
           doc.data = {};
           doc.status = 'processing'; // Change status to show fields but keep loading indicator
           renderDocList();
@@ -280,13 +280,13 @@ function selectDoc(i) {
       <div class="inner-resizer" id="inner-resizer"></div>
 
       <!-- Data Panel -->
-      <div class="data-pane custom-scrollbar">
-        <div class="bg-surface/50 backdrop-blur-md border border-border rounded-xl overflow-hidden shadow-2xl">
-          <div class="px-5 py-4 border-bottom border-border bg-dark/30 flex items-center justify-between">
+      <div class="data-pane">
+        <div class="bg-surface/50 backdrop-blur-md border border-border rounded-xl shadow-2xl flex flex-col h-full overflow-hidden">
+          <div class="px-5 py-4 border-b border-border bg-dark/30 flex items-center justify-between shrink-0">
             <span class="text-[11px] font-mono text-accent tracking-widest uppercase font-semibold">Champs extraits</span>
             <span class="text-[10px] font-mono text-muted bg-dark/50 px-2 py-0.5 rounded-full border border-border/50">${extracted} / ${total}</span>
           </div>
-          <div class="p-2 flex flex-col gap-1">
+          <div class="p-2 flex flex-col gap-1 overflow-y-auto custom-scrollbar flex-1">
             ${fields.map(([k, v]) => {
               const isNull = v === null;
               const conf = doc.confidence ? doc.confidence[k] : 1.0;

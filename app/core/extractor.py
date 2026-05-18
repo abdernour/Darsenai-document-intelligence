@@ -81,7 +81,6 @@ def _sanitize_extracted_data(data: dict) -> dict:
     return data
 
 def _validate_data(data: dict, document_type: str) -> dict:
-    # Validation disabled for dynamic extraction. Return data as-is.
     return data
 
 def _finalize_extracted(data: dict, text: str, document_type: str) -> dict:
@@ -705,12 +704,10 @@ def extract_fields(text: str, document_type: str) -> dict:
         context_extracted = extract_fields_context_aware(text, document_type)
         
         if llm_extracted is None:
-            # Only return non-null context fields if LLM totally failed
             return {k: v for k, v in context_extracted.items() if v is not None}
         
         final_extracted = llm_extracted.copy()
         for field, value in context_extracted.items():
-            # Only add to dynamic schema if the heuristic found a valid value and LLM missed it
             if value is not None and (field not in final_extracted or final_extracted[field] is None):
                 final_extracted[field] = value
         
