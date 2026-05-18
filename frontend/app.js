@@ -4,15 +4,6 @@ const API = '';
 let documents = [];
 let activeIndex = null;
 
-const SCHEMA_FIELDS = {
-  manifeste: "numero_manifeste, nom_navire, numero_voyage, port_chargement, port_dechargement, numero_connaissement, poids_brut, nombre_colis, nature_colis, designation_commerciale, nif_destinataire",
-  connaissement: "numero_connaissement, chargeur, destinataire, nom_navire, port_chargement, port_dechargement, description_marchandises, poids_brut, numero_domiciliation",
-  bad: "raison_sociale_destinataire, numero_connaissement, numero_manifeste, nom_navire, poids_brut, date_validite",
-  dum: "bureau_douane, regime_douanier, nif_importateur, code_tarifaire, valeur_caf, origine, numero_domiciliation, numero_connaissement, poids_brut, numero_conteneur",
-  packing_list: "chargeur, destinataire, numero_conteneur, numero_facture, poids_net, poids_brut, dimensions, nombre_colis, contenu_detaille",
-  quittance: "numero_escale, nom_navire, numero_connaissement, numero_conteneur, frais_acconage, frais_magasinage, tva, montant_total",
-  ectn: "numero_besc, nom_navire, chargeur, destinataire, numero_conteneur, port_chargement, port_dechargement, valeur_fret, incoterm, poids_brut",
-};
 
 // ── DOM REFS ───────────────────────────────────────────────────────────────
 const dropZone    = document.getElementById('dropZone');
@@ -152,9 +143,8 @@ async function uploadFile(file) {
         if (msg.type === 'metadata') {
           doc.type = msg.doc_type;
           doc.raw = msg.raw_text;
-          // Pre-populate data with nulls to show the fields early
-          const fields = SCHEMA_FIELDS[doc.type] || SCHEMA_FIELDS['connaissement'];
-          doc.data = fields.split(', ').reduce((acc, f) => ({ ...acc, [f]: null }), {});
+          // Pre-populate data as empty dict for dynamic extraction
+          doc.data = {};
           doc.status = 'processing'; // Change status to show fields but keep loading indicator
           renderDocList();
           if (activeIndex === documents.indexOf(doc)) selectDoc(activeIndex);
