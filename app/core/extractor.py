@@ -11,77 +11,22 @@ from app.schemas.packing_list import PackingList
 from app.schemas.quittance import Quittance
 from app.schemas.ectn import ECTN
 
-SCHEMA_MODELS = {
-    "manifeste": Manifeste,
-    "connaissement": Connaissement,
-    "bad": BonADelivrer,
-    "dum": DUM,
-    "packing_list": PackingList,
-    "quittance": Quittance,
-    "ectn": ECTN
-}
+
 
 logger = get_logger(__name__)
 
-SCHEMA_FIELDS = {
-    "manifeste": "numero_manifeste, nom_navire, numero_voyage, port_chargement, port_dechargement, numero_connaissement, poids_brut, nombre_colis, nature_colis, designation_commerciale, nif_destinataire",
-    "connaissement": "numero_connaissement, chargeur, destinataire, nom_navire, port_chargement, port_dechargement, description_marchandises, poids_brut, numero_domiciliation",
-    "bad": "raison_sociale_destinataire, numero_connaissement, numero_manifeste, nom_navire, poids_brut, date_validite",
-    "dum": "bureau_douane, regime_douanier, nif_importateur, code_tarifaire, valeur_caf, origine, numero_domiciliation, numero_connaissement, poids_brut, numero_conteneur",
-    "packing_list": "chargeur, destinataire, numero_conteneur, numero_facture, poids_net, poids_brut, dimensions, nombre_colis, contenu_detaille",
-    "quittance": "numero_escale, nom_navire, numero_connaissement, numero_conteneur, frais_acconage, frais_magasinage, tva, montant_total",
-    "ectn": "numero_besc, nom_navire, chargeur, destinataire, numero_conteneur, port_chargement, port_dechargement, valeur_fret, incoterm, poids_brut",
-}
-
-LAYOUT_HINTS = {
-    "packing_list": """Layout rules for PACKING LIST documents:
-- chargeur: FIRST LINE of document - company name (e.g. "NANSHA AUTOMOBILE GROUP LIMITED")
-- destinataire: Find consignee name - look for "TO: M/S", "TO:", "Consignee:", "To:", "ATTN:" and extract the name that follows. Also check for company/person names in header section.
-- numero_facture: Find "Invoice No.", "Invoice No", "Invoice", "Facture No" and extract the value. Look for invoice numbers in header area.
-- poids_net: Look for "Net Weight", "Net Weight (KG)", "Net", "Poids Net" - extract the number (e.g. 1205)
-- poids_brut: Look for "Gross Weight", "Gross Weight (KG)", "Gross", "Poids Brut" - extract the number (e.g. 1205)  
-- nombre_colis: Look for "Quantity", "Quantity (UNIT)", "Colis", "Nb" - extract the number (e.g. 1)
-- contenu_detaille: Copy the goods description exactly, exclude weight/measurements, focus on product names and models
-- numero_conteneur: Container number if present (e.g. MSCU1234567-5)
-
-IMPORTANT: Fields may use different labels (French/English variations). Extract based on context and content, not exact field name matches.
-""",
-    "connaissement": """Layout rules for BILL OF LADING / CONNAISSEMENT:
-- chargeur: "Shipper", "Chargeur", "Expéditeur". Extract FULL name and complete address.
-- destinataire: "Consignee", "Destinataire" — not the notify party. Extract FULL name and complete address.
-- nom_navire: Include the vessel name AND the voyage number (e.g. "CMA CGM MEDITERRANEA - VOY 0924S")
-- numero_domiciliation: Algerian bank domiciliation number, often labeled "N° Domiciliation" or "Domiciliation Bancaire"
-""",
-    "dum": """Layout rules for DUM (Déclaration Unique en Douane):
-- nif_importateur: labeled "NIF" — numeric identifier of the importer
-- regime_douanier: 2-digit code, e.g. "10", "31", "40"
-- valeur_caf: CAF/CIF value in DZD — look for "Valeur CAF", "Valeur en Douane"
-- numero_domiciliation: bank domiciliation number
-""",
-}
-
 def _build_prompt(text: str, document_type: str) -> str:
-    if document_type not in SCHEMA_FIELDS:
-        document_type = "connaissement"
-
-    fields = SCHEMA_FIELDS.get(document_type, "")
-    layout_hint = LAYOUT_HINTS.get(document_type, "")
-
     prompt = f"""You are extracting data from an Algerian port document of type: {document_type}.
 
-Extract only these fields: {fields}
+Analyze the document carefully and extract ALL relevant fields, entities, reference numbers, dates, weights, monetary values, and company names you can find.
 
-{layout_hint}
 General rules:
-- Return only a flat JSON object with exactly these field names
-- ONLY extract values explicitly present in the document text — do NOT guess, infer, or invent values
-- If a field is not found verbatim in the text, set it to null — never substitute a plausible value
-- For numeric fields (poids_net, poids_brut, nombre_colis, etc.), copy the exact number from the document, no units
-- No explanation, no markdown, no nested objects
-- CRITICAL: For packing lists, carefully scan the entire document for "TO: M/S", "TO:", "Invoice No." - these fields are often in the header section
-- For destinataire: search line by line for patterns containing "TO" followed by "M/S" or ":" - the name may be separated by spaces or on the next line
-- If "TO: M/S" is found, extract everything after it on the same line or the next complete line that looks like a name
-- IMPORTANT: Extract based on CONTEXT and PATTERNS, not exact field name matches. Look for consignee names, manifest numbers, dates, etc.
+- Return ONLY a flat JSON object.
+- Use descriptive, lower-case `snake_case` keys (e.g. "numero_connaissement", "poids_brut", "nom_navire", "adresse_destinataire", etc.).
+- ONLY extract values explicitly present in the document text — do NOT guess, infer, or invent values.
+- For numeric fields, copy the exact number from the document.
+- Do NOT nest objects. Do not wrap in markdown unless it's a json code block.
+- Capture as much relevant data as possible, creating keys logically based on the document's content.
 
 Document text:
 {text}
@@ -136,22 +81,7 @@ def _sanitize_extracted_data(data: dict) -> dict:
     return data
 
 def _validate_data(data: dict, document_type: str) -> dict:
-    schema = SCHEMA_MODELS.get(document_type)
-    if schema:
-        # Remove _confidence temporarily to avoid validation error if extra fields not allowed
-        confidence = data.pop("_confidence", None)
-        try:
-            # Pydantic validation
-            validated = schema(**data).model_dump()
-            if confidence:
-                validated["_confidence"] = confidence
-            return validated
-        except Exception as e:
-            logger.error(f"Pydantic validation error: {e}")
-            # Put it back if validation failed
-            if confidence:
-                data["_confidence"] = confidence
-            return data
+    # Validation disabled for dynamic extraction. Return data as-is.
     return data
 
 def _finalize_extracted(data: dict, text: str, document_type: str) -> dict:
@@ -351,7 +281,7 @@ def extract_fields_context_aware(text: str, document_type: str) -> dict:
         extracted[field] = None
     
     # Extract based on content patterns
-    for line in lines:
+    for line_idx, line in enumerate(lines):
         line_upper = line.upper().strip()
         
         # General pattern matching for all documents (as a first pass)
@@ -641,37 +571,30 @@ def extract_fields_context_aware(text: str, document_type: str) -> dict:
             # Connaissement (Bill of Lading) specific extraction
             if not extracted.get("numero_connaissement"):
                 # 1. Look for CMDURO or LHV style numbers (High priority BL numbers)
-                bl_specific = re.search(r'\b(CMDURO\d{6,}|LHV\d{6,})\b', line_upper)
+                bl_specific = re.search(r'\b(CMDURO\d{7,}|LHV\d{7,})\b', line_upper)
                 if bl_specific:
                     extracted["numero_connaissement"] = bl_specific.group(1)
                 else:
-                    # 2. Look for BL NO labels
-                    bl_match = re.search(r'(?:BILL OF LADING NO|B/L NO|N° CONNAISSEMENT|BL NO)[:\s]*([A-Z0-9\-]+)', line_upper)
+                    # 2. Look for BILL OF LADING NO or N° CONNAISSEMENT
+                    bl_match = re.search(r'(?:BILL OF LADING NO|N° CONNAISSEMENT|BL NO)[:\s]*([A-Z0-9]{8,})', line_upper)
                     if bl_match:
                         val = bl_match.group(1).strip()
-                        if val and not any(x in val for x in ["BILL OF LADING", "ORIGINAL", "MARITIME", "CONNAISSEMENT"]):
+                        if val and len(val) >= 8 and not any(x in val for x in ["MARITIME", "ORIGINAL", "BILL"]):
                             extracted["numero_connaissement"] = val
             
-            # Distinguish Shipper vs Consignee vs Notify
             if not extracted.get("chargeur"):
-                # Look for Shipper/Expediteur specifically
-                shipper_match = re.search(r'(?:SHIPPER|EXPEDITEUR|EXPÉDITEUR)[:\s]*(.*?)(?:CONSIGNEE|DESTINATAIRE|NOTIFY|NOTIFIER|$)', line_upper, re.DOTALL)
-                if shipper_match:
-                    val = shipper_match.group(1).strip()
-                    # Clean noise like 'S REFERENCE or header fragments
-                    val = re.sub(r'^(?:\'S REFERENCE|REFERENCE|REF)[:\s]*', '', val, flags=re.IGNORECASE)
-                    if val and len(val) > 3:
-                        extracted["chargeur"] = val
-                elif any(x in line_upper for x in ["NANSHA AUTOMOBILE", "GROUP LIMITED"]):
-                    extracted["chargeur"] = "NANSHA AUTOMOBILE GROUP LIMITED"
+                if "SHIPPER" in line_upper or "EXPEDITEUR" in line_upper:
+                    if line_idx + 1 < len(lines):
+                        next_line = lines[line_idx+1].strip()
+                        if len(next_line) > 5:
+                            extracted["chargeur"] = next_line
             
             if not extracted.get("destinataire"):
-                if any(x in line_upper for x in ["CONSIGNEE", "DESTINATAIRE"]):
-                    dest_match = re.search(r'(?:CONSIGNEE|DESTINATAIRE)[:\s]*(.*?)(?:NOTIFY|NOTIFIER|$)', line_upper, re.DOTALL)
-                    if dest_match:
-                        val = dest_match.group(1).strip()
-                        if val and len(val) > 3:
-                            extracted["destinataire"] = val
+                if "CONSIGNEE" in line_upper or "DESTINATAIRE" in line_upper:
+                    if line_idx + 1 < len(lines):
+                        next_line = lines[line_idx+1].strip()
+                        if len(next_line) > 5:
+                            extracted["destinataire"] = next_line
             
             if not extracted.get("notify_party"):
                 if any(x in line_upper for x in ["NOTIFY PARTY", "NOTIFIER"]):
@@ -782,11 +705,13 @@ def extract_fields(text: str, document_type: str) -> dict:
         context_extracted = extract_fields_context_aware(text, document_type)
         
         if llm_extracted is None:
-            return context_extracted
+            # Only return non-null context fields if LLM totally failed
+            return {k: v for k, v in context_extracted.items() if v is not None}
         
         final_extracted = llm_extracted.copy()
         for field, value in context_extracted.items():
-            if field not in final_extracted or final_extracted[field] is None:
+            # Only add to dynamic schema if the heuristic found a valid value and LLM missed it
+            if value is not None and (field not in final_extracted or final_extracted[field] is None):
                 final_extracted[field] = value
         
         return final_extracted
@@ -813,11 +738,11 @@ async def extract_fields_async(text: str, document_type: str, stream_queue: asyn
         context_extracted = extract_fields_context_aware(text, document_type)
         
         if llm_extracted is None:
-            return context_extracted
+            return {k: v for k, v in context_extracted.items() if v is not None}
             
         final_extracted = llm_extracted.copy()
         for field, value in context_extracted.items():
-            if field not in final_extracted or final_extracted[field] is None:
+            if value is not None and (field not in final_extracted or final_extracted[field] is None):
                 final_extracted[field] = value
         
         return final_extracted
